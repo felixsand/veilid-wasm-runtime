@@ -1,0 +1,111 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Veilid two-peer network example</title>
+    <style>
+      body {
+        font:
+          16px/1.5 system-ui,
+          sans-serif;
+        max-width: 860px;
+        margin: 32px auto;
+        padding: 0 16px;
+      }
+      fieldset {
+        border: 1px solid #bbb;
+        border-radius: 6px;
+        margin: 16px 0;
+        padding: 16px;
+      }
+      button,
+      select,
+      textarea {
+        font: inherit;
+        margin: 4px 4px 4px 0;
+      }
+      textarea {
+        box-sizing: border-box;
+        width: 100%;
+      }
+      pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        background: #f3f4f6;
+        color: #17212b;
+        padding: 12px;
+      }
+      label {
+        display: block;
+        font-weight: 600;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Live DHT: two independent peers</h1>
+    <p>
+      Use two separate browser profiles on the same loopback URL. Choose Publisher in one and Reader
+      in the other. The server serves files only; peers exchange data via Veilid, not the server.
+    </p>
+    <p>
+      Use synthetic data only. Share the record read capability privately; the publisher's writer
+      key never leaves its session. Records may persist remotely after the example ends.
+    </p>
+    <fieldset>
+      <legend>Peer session</legend>
+      <label for="role">Role</label>
+      <select id="role">
+        <option value="publisher">Publisher</option>
+        <option value="reader">Reader</option>
+      </select>
+      <button id="connect">Connect / retry readiness</button>
+      <button id="stop" disabled>Stop peer</button>
+      <pre id="status" role="status">Not connected.</pre>
+    </fieldset>
+    <fieldset id="publisher" hidden>
+      <legend>Publish</legend>
+      <button id="publish" disabled>Publish initial value</button>
+      <button id="update" disabled>Publish next value</button>
+      <label for="capability-out">Record read capability</label>
+      <textarea
+        id="capability-out"
+        readonly
+        rows="3"
+        spellcheck="false"
+        autocomplete="off"
+      ></textarea>
+      <p>
+        Copy this capability to the Reader only after publication succeeds. Publisher confirmation
+        is SDK-local, not a remote receipt.
+      </p>
+      <pre id="publication" aria-live="polite">No publication yet.</pre>
+    </fieldset>
+    <fieldset id="reader" hidden>
+      <legend>Retrieve and watch</legend>
+      <label for="capability-in">Paste record read capability</label>
+      <textarea
+        id="capability-in"
+        rows="3"
+        spellcheck="false"
+        autocomplete="off"
+        autocapitalize="off"
+      ></textarea>
+      <button id="read" disabled>Retrieve value</button>
+      <button id="watch" disabled>Register / renew watch</button>
+      <pre id="retrieval" aria-live="polite">No retrieval yet.</pre>
+      <p>
+        After registering the watch, allow time for background reconciliation. Then publish the next
+        value on the Publisher. Do not press Retrieve until a notification arrives if testing watch
+        delivery.
+      </p>
+      <pre id="watch-status" aria-live="polite">Watch not requested.</pre>
+      <pre id="notifications" role="log" aria-live="polite">No native watch notifications yet.</pre>
+    </fieldset>
+    <script type="module" src="./network-app.mjs"></script>
+  </body>
+</html>

@@ -35,7 +35,8 @@
     "docs",
     "examples",
     "rust-toolchain.toml",
-    "tools/package-contract.mjs"
+    "tools/package-contract.mjs",
+    "tools/network-contract.mjs"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -51,7 +52,9 @@
     "format:check": "prettier --check src tests tools/*.mjs examples/*.mjs tools/*.d.mts examples/*.html examples/*.mts",
     "example": "node examples/serve.mjs",
     "example:watch": "node examples/watch-registry.mjs",
-    "test:package": "node tools/package-contract.mjs"
+    "test:package": "node tools/package-contract.mjs",
+    "example:network": "node examples/serve.mjs --network",
+    "test:network": "node tools/network-contract.mjs"
   },
   "repository": {
     "type": "git",

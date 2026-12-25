@@ -41,6 +41,26 @@ try {
     assert.match(output, /^PASS:/);
     assert.match(output, /Hello Veilid/);
     console.log('PASS: documented browser example');
+    // Verify that the opt-in live example loads without initiating networking.
+    const network = await browser.newPage();
+    const errors = [];
+    network.on('pageerror', (error) => errors.push(error.message));
+    await network.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(server.url + '/')
+        ? route.continue()
+        : route.abort(),
+    );
+    await network.goto(server.url + '/network.html');
+    await network.locator('#role').selectOption('reader');
+    await network.locator('#reader').waitFor({ state: 'visible' });
+    assert.equal(await network.locator('#read').isDisabled(), true);
+    assert.equal(await network.locator('#watch').isDisabled(), true);
+    assert.equal(await network.locator('#status').textContent(), 'Not connected.');
+    assert.deepEqual(errors, []);
+    console.log('PASS: live network example loads without connecting');
   } finally {
     await server.close();
   }

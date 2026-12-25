@@ -19,7 +19,15 @@ export async function prepare(output) {
     join(dir, 'runtime-entry.mjs'),
     'export * from ' + JSON.stringify(result.runtime) + ';\n',
   );
-  for (const file of ['index.html', 'app.mjs', 'local-record.mjs', 'codec.mjs']) {
+  for (const file of [
+    'index.html',
+    'app.mjs',
+    'local-record.mjs',
+    'codec.mjs',
+    'network.html',
+    'network-app.mjs',
+    'network-session.mjs',
+  ]) {
     await copyFile(new URL(file, import.meta.url), join(dir, file));
   }
   return dir;

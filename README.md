@@ -90,6 +90,7 @@ JSON here demonstrates serialization only, not application-layer encryption. Cho
 - [Troubleshooting](docs/troubleshooting.md): startup and DHT problems.
 - [Architecture](docs/architecture.md): boundaries and design constraints.
 - [Examples](examples/README.md): installable consumer examples.
+- [Live network example](docs/live-network.md): two independent peers, publication, retrieval and native watches.
 
 ## Development
 

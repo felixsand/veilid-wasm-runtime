@@ -42,8 +42,11 @@ export async function serve(port = 0) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = await serve(Number(process.argv[2] ?? 8080));
-  console.log('Open ' + server.url);
+  const args = process.argv.slice(2);
+  const network = args.includes('--network');
+  const port = Number(args.find((arg) => arg !== '--network') ?? 8080);
+  const server = await serve(port);
+  console.log('Open ' + server.url + (network ? '/network.html' : ''));
   process.on('SIGINT', async () => {
     await server.close();
     process.exit(0);

@@ -40,3 +40,12 @@ Baseline: supplied MPL-2.0 source archive; public GitHub view displayed only REA
 - Full npm run verify passed on Node 24.24.0 and 26.15.1 (npm 11.21.3), with the fallback Chromium executable on Linux.
 - TypeScript 7.1.2 strict compile passed against an installed npm tarball using ESNext,DOM,DOM.Iterable libraries (no skipLibCheck). The upstream declarations use Symbol.dispose, so ES2022 library types alone are insufficient. TypeScript was installed outside the project.
 - Live public routing, browser/OS matrix, cryptographic and transitive linked-dependency license audit not performed.
+
+## Live network example revision
+
+- Added the standalone two-peer network example, opt-in Playwright network contract, and three deterministic regression tests.
+- 33/33 tests passed; the complete deterministic verification pipeline passed on Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 (Linux, headless Chromium).
+- Both existing browser contracts and the new disconnected live example loading check passed. The installed npm artifact contains and serves the live example; the original ten vendor files and archived upstream source hashes remain unchanged.
+- The npm package-contract parser supports both npm 11 array and npm 12 keyed-object reports.
+- The public-network interoperability test itself has not been validated; it is deliberately opt-in.
+- This archive represents the locally revised source baseline, not a copy of the maintainer's latest Mac checkout. Compare any local build artifacts and modifications before merging.
