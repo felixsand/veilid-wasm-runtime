@@ -43,30 +43,32 @@ try {
     'src/index.d.ts',
     'tools/static-assets.d.mts',
     'vendor/veilid_wasm_bg.wasm',
-    'third_party/veilid-v0.6.0.tar.gz',
+    'vendor/LICENSE.md',
     'third_party/upstream-sdk-sha256.txt',
     'third_party/sdk-build.json',
-    'third_party/rust-licenses/inventory.json',
-    'third_party/rust-licenses/compiled-artifacts.json',
-    'third_party/rust-licenses/SHA256SUMS',
     'third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html',
-    'third_party/rust-licenses/source/option-ext-0.2.0.crate',
-    'third_party/rust-licenses/source/indent-0.1.1.crate',
+    'THIRD_PARTY_NOTICES.md',
+    'THIRD_PARTY_LICENSES.txt',
+    'SECURITY.md',
+    'RELEASE_NOTES.md',
     'docs/rust-licensing.md',
-    'tools/rust-license-review.py',
-    'tools/test-lifecycle.mjs',
   ]) {
     assert(paths.has(name), name);
   }
-  // All license evidence files must survive npm's packaging rules, not just
-  // the top-level notices and inventory.
-  const evidence = await readFile(
-    new URL('../third_party/rust-licenses/SHA256SUMS', import.meta.url),
-    'utf8',
-  );
-  for (const line of evidence.trim().split('\n')) {
-    const relative = line.slice(66);
-    assert(paths.has('third_party/rust-licenses/' + relative), relative);
+  // The consumer artifact excludes source archives, review evidence and tooling.
+  // Source and complete evidence remain in the full repository release.
+  const allowedEvidence = new Set([
+    'third_party/sdk-build.json',
+    'third_party/upstream-sdk-sha256.txt',
+    'third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html',
+  ]);
+  for (const path of paths) {
+    assert(!/^(tests|verification|security|\.github)\//.test(path), path);
+    assert(!/\.(?:crate|tar\.gz)$/.test(path), path);
+    if (path.startsWith('third_party/')) assert(allowedEvidence.has(path), path);
+    if (path.startsWith('tools/'))
+      assert(/^tools\/static-assets\.(?:mjs|d\.mts)$/.test(path), path);
+    assert(!['release-approval.json', 'TEST_REPORT.md', 'docs/releasing.md'].includes(path), path);
   }
   await writeFile(join(temp, 'package.json'), '{"private":true,"type":"module"}');
   execFileSync(
@@ -81,6 +83,19 @@ try {
     ],
     { cwd: temp, stdio: 'pipe', timeout: 60000 },
   );
+  // Check that the actual installed notices are byte-identical.
+  for (const path of [
+    'LICENSE',
+    'THIRD_PARTY_NOTICES.md',
+    'THIRD_PARTY_LICENSES.txt',
+    'third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html',
+  ]) {
+    assert.deepEqual(
+      await readFile(join(temp, 'node_modules', packageName, path)),
+      await readFile(new URL(path, root)),
+      path,
+    );
+  }
   await cp(new URL('../examples/', import.meta.url), join(temp, 'examples'), { recursive: true });
   assert.match(
     execFileSync(process.execPath, ['examples/watch-registry.mjs'], {

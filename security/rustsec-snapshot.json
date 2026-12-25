@@ -1,0 +1,359 @@
+{
+  "review_date": "2026-12-25",
+  "tool": "cargo-audit 0.23.0",
+  "tool_archive_sha256": "b77993532b253fcbf550996d7716465ec3d734d4e74e7f87bfb65a19add0fb59",
+  "database_repository": "https://github.com/RustSec/advisory-db",
+  "database_commit": "bc59f0e1a3b483937cc168f612e1fee83e0216ec",
+  "database_commit_date": "2026-12-24T12:07:25Z",
+  "database_advisory_count": 1691,
+  "cargo_lock_sha256": "bbb6e3bf37e1d4bea4e8cf9b91c15632b806f8c9c2c61a8ce5a986bb98ab527d",
+  "lockfile_dependency_count": 665,
+  "cargo_audit_exit_code": 1,
+  "yanked_check": "not run (snapshot audit --no-yanked)",
+  "ignored_advisories": [],
+  "vulnerabilities": [
+    {
+      "kind": "vulnerability",
+      "id": "RUSTSEC-2026-0712",
+      "package": "maxminddb",
+      "version": "0.29.0",
+      "scope": "workspace-only",
+      "title": "Denial of service from excessive data expansion when decoding a crafted database",
+      "patched": [
+        ">=0.31.0"
+      ]
+    },
+    {
+      "kind": "vulnerability",
+      "id": "RUSTSEC-2026-0659",
+      "package": "serde_json",
+      "version": "1.0.154",
+      "scope": "wasm-normal",
+      "title": "Deserialization of `bool` in a map key can produce non-UTF-8 error message",
+      "patched": [
+        ">=1.0.156"
+      ]
+    },
+    {
+      "kind": "vulnerability",
+      "id": "RUSTSEC-2026-0649",
+      "package": "serde_json",
+      "version": "1.0.154",
+      "scope": "wasm-normal",
+      "title": "Deserializing RawValue from Map skips JSON validation",
+      "patched": [
+        ">=1.0.157"
+      ]
+    },
+    {
+      "kind": "vulnerability",
+      "id": "RUSTSEC-2026-0650",
+      "package": "serde_json",
+      "version": "1.0.154",
+      "scope": "wasm-normal",
+      "title": "Parsing Value from untrusted input can overflow stack",
+      "patched": [
+        ">=1.0.157"
+      ]
+    },
+    {
+      "kind": "vulnerability",
+      "id": "RUSTSEC-2026-0694",
+      "package": "ws_stream_tungstenite",
+      "version": "0.15.0",
+      "scope": "workspace-only",
+      "title": "Stack overflow when the remote sends many messages without data",
+      "patched": [
+        ">=0.15.1"
+      ]
+    }
+  ],
+  "warnings": [
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2021-0139",
+      "package": "ansi_term",
+      "version": "0.12.1",
+      "scope": "workspace-only",
+      "title": "ansi_term is Unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2025-0052",
+      "package": "async-std",
+      "version": "1.13.2",
+      "scope": "workspace-only",
+      "title": "async-std has been discontinued",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2023-0089",
+      "package": "atomic-polyfill",
+      "version": "1.0.3",
+      "scope": "workspace-only",
+      "title": "atomic-polyfill is unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2026-0543",
+      "package": "chrono",
+      "version": "0.4.45",
+      "scope": "workspace-only",
+      "title": "chrono is unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2025-0069",
+      "package": "daemonize",
+      "version": "0.5.0",
+      "scope": "workspace-only",
+      "title": "`daemonize` is Unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2026-0542",
+      "package": "humantime",
+      "version": "2.4.0",
+      "scope": "workspace-only",
+      "title": "humantime is unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2024-0436",
+      "package": "paste",
+      "version": "1.0.15",
+      "scope": "workspace-only",
+      "title": "paste - no longer maintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2026-0441",
+      "package": "pin-utils",
+      "version": "0.1.1",
+      "scope": "workspace-only",
+      "title": "`pin-utils` is unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unmaintained",
+      "id": "RUSTSEC-2024-0449",
+      "package": "unsafe-libyaml",
+      "version": "0.2.11",
+      "scope": "workspace-only",
+      "title": "unsafe-libyaml is unmaintained",
+      "patched": []
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0574",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "`FindMutView::pop` after mutating the value would lead to a use after free",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0576",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "`IndexMap::truncate` could lead to an inconsistent state",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0580",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "The treiber stack implementation in heapless had a race condition",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0582",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "On maps of `u16::MAX` elements, `IndexMap::insert` could lead to a broken invariant",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0581",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "`Deque::make_contiguous` could lead to broken invariants",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0579",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "The `Deque` implementation from `TryFrom` was wrong when the `Deque` ended up full",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0577",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "Panicking `Drop` implementation could lead to UB",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0575",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "`Spsc::peek` used `Relaxed` ordering where it should have use `Acquire`",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0578",
+      "package": "heapless",
+      "version": "0.7.17",
+      "scope": "workspace-only",
+      "title": "`SortedLinkedList::zeroize` lead to an inconsistent state",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0574",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "`FindMutView::pop` after mutating the value would lead to a use after free",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0576",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "`IndexMap::truncate` could lead to an inconsistent state",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0580",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "The treiber stack implementation in heapless had a race condition",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0582",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "On maps of `u16::MAX` elements, `IndexMap::insert` could lead to a broken invariant",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0581",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "`Deque::make_contiguous` could lead to broken invariants",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0579",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "The `Deque` implementation from `TryFrom` was wrong when the `Deque` ended up full",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0577",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "Panicking `Drop` implementation could lead to UB",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0575",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "`Spsc::peek` used `Relaxed` ordering where it should have use `Acquire`",
+      "patched": [
+        ">=0.9.4"
+      ]
+    },
+    {
+      "kind": "unsound",
+      "id": "RUSTSEC-2026-0578",
+      "package": "heapless",
+      "version": "0.8.0",
+      "scope": "workspace-only",
+      "title": "`SortedLinkedList::zeroize` lead to an inconsistent state",
+      "patched": [
+        ">=0.9.4"
+      ]
+    }
+  ],
+  "fresh_fetch": {
+    "database_commit": "bc59f0e1a3b483937cc168f612e1fee83e0216ec",
+    "vulnerabilities": 5,
+    "warnings": 27,
+    "gate_exit_code": 1,
+    "yanked_check": "initial failure without Cargo on PATH; rerun with Cargo 1.95.0 and its Cargo home, index updated, no yanked findings or index errors reported"
+  }
+}

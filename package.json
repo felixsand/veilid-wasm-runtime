@@ -1,5 +1,5 @@
 {
-  "name": "@celemiab/veilid-wasm-runtime",
+  "name": "@felixsand/veilid-wasm-runtime",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -19,27 +19,29 @@
   "files": [
     "src",
     "vendor",
-    "third_party",
-    "tools/build_veilid_upstream.sh",
     "tools/static-assets.mjs",
-    "tests",
+    "tools/static-assets.d.mts",
     "README.md",
+    "LICENSE",
     "THIRD_PARTY_NOTICES.md",
+    "THIRD_PARTY_LICENSES.txt",
     "BUILD.md",
-    "CONTRIBUTING.md",
     "SECURITY.md",
     "CHANGELOG.md",
-    "tools/browser-contract.mjs",
-    "tools/static-assets.d.mts",
-    "LICENSE",
-    "docs",
+    "RELEASE_NOTES.md",
+    "docs/api-reference.md",
+    "docs/architecture.md",
+    "docs/configuration.md",
+    "docs/deployment.md",
+    "docs/getting-started.md",
+    "docs/live-network.md",
+    "docs/records.md",
+    "docs/rust-licensing.md",
+    "docs/troubleshooting.md",
     "examples",
-    "rust-toolchain.toml",
-    "tools/package-contract.mjs",
-    "tools/network-contract.mjs",
-    "tools/sdk-build-info.mjs",
-    "tools/rust-license-review.py",
-    "tools/test-lifecycle.mjs"
+    "third_party/sdk-build.json",
+    "third_party/upstream-sdk-sha256.txt",
+    "third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -58,16 +60,36 @@
     "test:package": "node tools/package-contract.mjs",
     "example:network": "node examples/serve.mjs --network",
     "test:network": "node tools/network-contract.mjs",
-    "test:licenses": "node --test tests/rust-licenses.test.mjs"
+    "test:licenses": "node --test tests/rust-licenses.test.mjs",
+    "prepublishOnly": "npm run verify",
+    "licenses:consolidate": "node tools/consolidate-licenses.mjs"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/celemiab/veilid-wasm-runtime.git"
+    "url": "git+https://github.com/felixsand/veilid-wasm-runtime.git"
   },
   "devDependencies": {
     "playwright": "1.66.1",
     "prettier": "3.10.3"
   },
   "types": "./src/index.d.ts",
-  "license": "MPL-2.0"
+  "license": "MPL-2.0",
+  "homepage": "https://github.com/felixsand/veilid-wasm-runtime#readme",
+  "bugs": {
+    "url": "https://github.com/felixsand/veilid-wasm-runtime/issues"
+  },
+  "keywords": [
+    "veilid",
+    "wasm",
+    "webassembly",
+    "dht",
+    "peer-to-peer",
+    "browser",
+    "esm"
+  ],
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org/",
+    "access": "public",
+    "provenance": true
+  }
 }

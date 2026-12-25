@@ -5,7 +5,7 @@ import {
   DhtAdapter,
   browserLease,
   type RecordCodec,
-} from '@celemiab/veilid-wasm-runtime';
+} from '@felixsand/veilid-wasm-runtime';
 
 type Message = { message: string };
 

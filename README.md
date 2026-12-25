@@ -2,14 +2,16 @@
 
 An independent, framework-free browser runtime for Veilid WASM 0.6.0. It loads the upstream SDK, manages the native core and routing readiness, provides typed DHT record operations and watch-registration coordination, and packages browser assets. It does not impose an application protocol, account system, encryption scheme, backend or UI.
 
-**Version 0.1.0 is a prerelease candidate.** Registry publishing is intentionally disabled pending release review. The examples below work with a locally packed tarball. The library uses native ES modules; it has no declared production npm dependencies.
+**Version 0.1.0 is a prerelease candidate.** The npm package remains marked private until the maintainer authorizes release. The examples below work with a locally packed tarball. The library uses native ES modules and has no declared production npm dependencies.
+
+Veilid is upstream beta software. This project focuses on browser integration, lifecycle management and reproducible SDK packaging, not independent upstream security certification. See [SECURITY.md](SECURITY.md) for the scope, known upstream findings and reporting guidance.
 
 ## Install
 
 After public registry release:
 
 ```sh
-npm install @celemiab/veilid-wasm-runtime
+npm install @felixsand/veilid-wasm-runtime
 ```
 
 Until then, from the source checkout:
@@ -21,7 +23,7 @@ npm pack
 In your consuming project:
 
 ```sh
-npm install /absolute/path/to/celemiab-veilid-wasm-runtime-0.1.0.tgz
+npm install /absolute/path/to/felixsand-veilid-wasm-runtime-0.1.0.tgz
 ```
 
 Node.js 24 and 26 are the intended build/tooling versions. The runtime itself is browser-oriented. Serve over HTTPS or loopback HTTP; use a browser with WebAssembly, WebCrypto, IndexedDB and appropriate network transport support. Web Locks and BroadcastChannel support enable optional cross-tab coordination.
@@ -48,7 +50,7 @@ import {
   VeilidNode,
   browserLease,
   DhtAdapter,
-} from '@celemiab/veilid-wasm-runtime';
+} from '@felixsand/veilid-wasm-runtime';
 
 const codec = {
   async encode(_context, _record, _subkey, value) {
@@ -102,8 +104,8 @@ npm run verify
 npm pack --dry-run
 ```
 
-The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks also validate the Rust license evidence and build provenance; they do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. Run the opt-in `npm run test:network` after rebuilding the SDK. See [BUILD.md](BUILD.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for maintainer instructions.
+The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks also validate the Rust license evidence and build provenance; they do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. Run the opt-in `npm run test:network` after rebuilding the SDK. These development commands run from the full source checkout, not the slim npm install. See [BUILD.md](BUILD.md) and the [maintainer contribution guide](https://github.com/felixsand/veilid-wasm-runtime/blob/v0.1.0/CONTRIBUTING.md).
 
 ## License and attribution
 
-First-party source, examples and tools: [MPL-2.0](LICENSE). The vendored upstream SDK and source archive retain their original terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [BUILD.md](BUILD.md) for source availability, linked dependency review and distribution instructions. This is an independent library, not an official Veilid project release.
+First-party source, examples and tools: [MPL-2.0](LICENSE). The vendored upstream SDK and source archive retain their original terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), [consolidated license texts](THIRD_PARTY_LICENSES.txt) and [BUILD.md](BUILD.md) for source availability and distribution instructions. Full upstream archive, source and license-review evidence are retained in the matching source repository rather than the npm tarball. This is an independent library personally maintained by [Felix](https://github.com/felixsand), not an official Veilid project release.

@@ -43,9 +43,9 @@ Specific findings:
 
 Legacy slash-separated MIT/Apache expressions in Cargo manifests are interpreted as alternative licenses, subject to the actual license grant. Original expressions and files remain intact. Elections are proposed distribution decisions, not relicensing of third-party code.
 
-## Evidence included in the repository and npm package
+## Evidence retained in the full source repository
 
-All paths below are relative to [third_party/rust-licenses](../third_party/rust-licenses/):
+All paths below are relative to `third_party/rust-licenses/` in the [matching source repository](https://github.com/felixsand/veilid-wasm-runtime/tree/v0.1.0/third_party/rust-licenses) (or the full source ZIP before publication). They are not individually shipped in npm:
 
 - `inventory.csv`: spreadsheet-friendly package-level review.
 - `inventory.json`: structured equivalents including scope, original expression, proposed election, source, author metadata, checksum, and notice paths.
@@ -57,7 +57,7 @@ All paths below are relative to [third_party/rust-licenses](../third_party/rust-
 - `rust-stdlib/`: official Rust 1.95.0 standard-library copyright report and toolchain license text collection.
 - `SHA256SUMS`: all evidence-file checksums; checked by `npm run test:licenses`.
 
-The inventory and evidence are tied to the pinned source archive and Cargo.lock. The SDK build record (`third_party/sdk-build.json`) independently records the delivered binary's hash, tool versions and size. Re-run the collection after any upstream, dependency, target, toolchain or feature change; compare the results and review differences before release.
+The npm artifact contains [THIRD_PARTY_LICENSES.txt](../THIRD_PARTY_LICENSES.txt), mapping each of the 207 reviewed crates to its complete original notice files, and the original [Rust standard-library report](../third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html). The generator deduplicates only byte-identical notice files; it retains all collected notice text, including alternative grants and build-only evidence conservatively where generated code may carry notices. The inventory and evidence are tied to the pinned source archive and Cargo.lock. The SDK build record (`third_party/sdk-build.json`) independently records the delivered binary's hash, tool versions and size. Re-run the collection after any upstream, dependency, target, toolchain or feature change; compare the results and review differences before release.
 
 ## Reproducing the review
 
@@ -74,12 +74,12 @@ Python 3.11+ is required only for this maintainer tool; no Python or Rust depend
 
    Cargo uses the locked, downloaded crate archives offline and obtains compiler-artifact records from the same size-profile build (normally cached); the collector validates available crate archives against the lockfile. It rejects missing evidence or unrecognized license expressions. Supplemental evidence is copied from the committed, individually hashed files, not silently downloaded from moving branches.
 
-3. Compare the new output with `third_party/rust-licenses`, investigate changes, and only then replace the reviewed evidence directory. If any supplemental file needs to be updated, obtain its exact upstream version, record its origin and hash, and review its contents. Run `npm run test:licenses`, `npm run verify` and the live network contract.
+3. Compare the new output with `third_party/rust-licenses`, investigate changes, and only then replace the reviewed evidence directory. If any supplemental file needs to be updated, obtain its exact upstream version, record its origin and hash, and review its contents. Regenerate the distribution text using `npm run licenses:consolidate`; run `npm run test:licenses`, `npm run verify` and the live network contract.
 
 ## Distribution checklist
 
-- Include the first-party MPL-2.0, upstream source archive and license, Rust evidence directory and exact MPL-source crates in the npm artifact.
-- If deploying only browser assets, provide a visible licenses/source notice and make the matching package/source and evidence bundle available to recipients. The static-assets helper emits the upstream license but does not automatically publish the full license evidence or source package.
+- Include the first-party MPL-2.0 and upstream license, consolidated notices and original Rust standard-library report in the npm artifact. Preserve the upstream source archive, Rust evidence and exact MPL-source crates in the publicly accessible matching source release. See [source availability](../THIRD_PARTY_NOTICES.md).
+- If deploying only browser assets, provide a visible licenses/source notice and make the matching source and consumer notice files available to recipients. The static-assets helper emits the upstream license but does not automatically publish the consolidated notices or source package.
 - Retain the selected license texts, copyright/disclaimer and relevant notices. Honor MPL sections 3.1–3.4 for covered files and executable distribution, including any downstream modifications; independent application code is not automatically MPL-licensed merely by using this library.
 - Do not use the review as a substitute for checking source-file-specific exceptions, generated code, later dependencies or local regulatory requirements affecting public-domain dedications. Review the intended distribution with your legal/compliance owner before changing `private: true`.
 
@@ -87,4 +87,4 @@ Reference texts: [MPL 2.0](https://www.mozilla.org/en-US/MPL/2.0/), [Mozilla MPL
 
 ## Limitations
 
-This is a technical, version-specific dependency and notice review, not a legal opinion, software-composition-security scan, exhaustive line-by-line IP audit or assurance against undisclosed embedded third-party material. The npm audit command checks npm dependencies, not Rust advisories. A formal compliance sign-off and verification of the deployed distribution are still release prerequisites.
+This is a technical, version-specific dependency and notice review, not a legal opinion, software-composition-security scan, exhaustive line-by-line IP audit or assurance against undisclosed embedded third-party material. The npm audit command checks npm dependencies, not Rust advisories. Review applicable redistribution obligations and verify source accessibility before publication; this technical consolidation is not a legal sign-off.

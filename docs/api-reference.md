@@ -1,6 +1,6 @@
 # Public API reference
 
-Import browser exports from `@celemiab/veilid-wasm-runtime`; import build tools from `@celemiab/veilid-wasm-runtime/static-assets` in Node only. The authoritative signatures are [index.d.ts](../src/index.d.ts) and [static-assets.d.mts](../tools/static-assets.d.mts). Async operations reject on failure unless explicitly described otherwise.
+Import browser exports from `@felixsand/veilid-wasm-runtime`; import build tools from `@felixsand/veilid-wasm-runtime/static-assets` in Node only. The authoritative signatures are [index.d.ts](../src/index.d.ts) and [static-assets.d.mts](../tools/static-assets.d.mts). Async operations reject on failure unless explicitly described otherwise.
 
 ## SDK and configuration
 

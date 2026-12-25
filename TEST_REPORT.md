@@ -1,5 +1,8 @@
 # Verification — 0.1.0 staging, 25 December 2026
 
+> Earlier sections below are historical observations from prior candidates. The current policy and identity are recorded in the final simplification section: upstream RustSec auditing is optional, not a publication gate; the intended repository and npm scope are now personal.
+
+
 Node 24.24.0 (Krypton LTS), npm 11.21.3, Linux and local Chromium.
 
 - Clean locked npm install: PASS.
@@ -82,3 +85,59 @@ No npm publication or GitHub push. The package remains private for final legal/c
 ## Test infrastructure hardening
 
 The prior optimized-build reports remain historical evidence. This revision changes test tooling and the static example server only. On Node 22.16.0 / npm 10.9.2 (outside the supported engine range), all 40 standalone tests and the independent npm tarball contract passed. The four added tests cover bounded operations, continued cleanup after errors/timeouts, active HTTP socket closure and idempotence, and child-process failure/SIGINT exit status. Syntax checks passed for both browser contracts. Dependency installation was blocked by registry DNS resolution, so Prettier, Playwright, npm audit and supported Node 24/26 verification were not rerun. Run `npm ci`, `npm run format`, `npm run verify`, and `npm run test:network` locally. The previous intermittent hang was not reproduced; the changes address plausible cleanup failure modes. A timeout does not cancel native work; browser teardown and a process watchdog are fallbacks, not guarantees of native shutdown. Live network tests remain opt-in.
+
+## Maintainer verification on macOS — 25 December 2026
+
+The maintainer supplied terminal output from the hardened, optimized SDK checkout after running `npm ci`, `npx playwright install chromium`, `npm run format`, and `npm run verify && npm run test:network`. Earlier output identified Node 26.0.0; exact Node/npm/OS minor version was not printed in this last run, so no additional version identification is assumed.
+
+- Locked install: three packages installed and zero npm vulnerabilities reported.
+- Prettier: PASS after formatting four changed hardening files.
+- 40/40 standalone tests: PASS, including license evidence, provenance, all four hardening regressions, original record and lifecycle tests.
+- Actual installed npm tarball, example imports and served WASM bytes: PASS.
+- Playwright: standalone real offline WASM runtime, documented local example and disconnected live example load: PASS; browser and HTTP server cleanup completed.
+- npm audit: zero known vulnerabilities at the time of the run.
+- Real public-network contract: independent reader retrieved initial revision; after 30 seconds for watch reconciliation, matching native watch change arrived without reader polling; independent reader retrieved updated revision; reader/publisher stopped, browser and HTTP server closed; final PASS and return to shell. This addresses the previously missing optimized SDK live verification and observed teardown concern.
+
+These are maintainer-reported observations, not a local replay or independent attestation of the Mac binary hash. The hardened source archive supplied for this release preparation retains its exact optimized binary and license evidence; no new native build was performed.
+
+## Final release preparation — 25 December 2026
+
+Publication is blocked, regardless of functional test success.
+
+- Official cargo-audit 0.23.0, complete upstream lockfile (665 packages), 1,691 RustSec advisories in snapshot commit bc59f0e1a3b483937cc168f612e1fee83e0216ec: five vulnerabilities, 27 informational warnings. Fresh live database fetch reproduced all findings. Three affect the WASM normal graph; two are workspace-only. No ignored advisories. An initial crates.io index update failed; the terminal rerun with the previously verified Rust/Cargo 1.95.0 toolchain in PATH and its Cargo home updated the index and reported no yanked findings or index-check errors. See [RustSec review](security/RUSTSEC_REVIEW.md) and its machine-readable snapshot.
+- Five added regression checks cover publication gating, approval/metadata validation, exact snapshot-to-lockfile binding, malformed/filtered audit results, and incomplete yanked checks. No change to public runtime API or vendor bytes. Exact hash comparison of all 413 runtime source, vendored SDK and third-party files against the supplied archive passed.
+- Linux clean locked npm install with scripts disabled: PASS. Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 were used for verification with separately provisioned Chromium. The final complete verification pipeline passed on both Node/npm combinations: 45/45 tests, Prettier, actual installed npm tarball, all three offline browser checks and orderly cleanup, and zero npm advisory findings. Final results are retained in the release-prefixed logs. No new application runtime dependencies.
+- Normal directory prepublication command intentionally exits nonzero; explicit approval gate also exits nonzero. Rust gate intentionally exits nonzero because of the advisories. No npm publish or GitHub push was attempted.
+- Workflow YAML was parsed locally and action references checked against their official GitHub tag refs; no hosted runner, GitHub environment/repository rules, npm scope ownership, registry package availability, OIDC trust exchange or provenance attestation was exercised. Trusted publishing requires separately configured external settings; initial unpublished package bootstrap is addressed in the release procedure.
+- Limitations: no renewed live network test from this Linux environment; no new cross-browser/device performance test, reachability analysis, security/cryptographic audit, native build or external licensing opinion. npm zero-vulnerability output does not cover Rust. A successful functional test does not constitute a release approval.
+
+## Simplified personal release candidate — 25 December 2026
+
+Current package: `@felixsand/veilid-wasm-runtime` 0.1.0. Intended repository: `https://github.com/felixsand/veilid-wasm-runtime`. No remote change, repository transfer or publication was performed. The package remains private pending normal maintainer authorization and source availability. This supersedes the earlier RustSec release-block policy: upstream security reviews are optional; npm dependency audit and SDK integrity remain in verification. The earlier dated advisory evidence is retained in the source repository and disclosed in SECURITY.md, not treated as remediated.
+
+### Distribution size (actual npm pack, Node 24.24.0/npm 11.21.3)
+
+| Metric | Previous release preparation | Simplified personal candidate | Reduction |
+| --- | ---: | ---: | ---: |
+| Compressed tarball bytes | 6,943,414 | 2,733,628 | 60.63% |
+| npm unpacked bytes | 14,699,166 | 8,855,304 | 39.76% |
+| Files | 470 | 54 | 88.51% |
+
+The full source ZIP intentionally retains all individual evidence and archives; the above compares actual npm tarballs, not source ZIPs or browser transfer sizes. See the before/after npm pack JSON manifests in verification/ for exact measurement and file lists. The npm package retains the original WASM, JS, declarations, first-party sources and consumer examples, static assets helper, consumer guides, licenses, and two provenance records. The upstream source archive and individual crate source archives are external to the npm package but retained in the matching source repository and linked by version/hash. The original Rust standard-library copyright HTML is included unchanged.
+
+The consolidation mapped all 207 reviewed packages, 378 distinct notice file paths (including sysroot license texts) to 157 unique byte-identical texts. Four workspace crates reference the upstream MPL license supplied in vendor and the source archive. Build-only notices were conservatively retained because generated code may carry them. No original evidence was deleted or altered. This is a consolidation of the existing review, not a fresh legal assessment or assurance that every source-file-specific copyright was captured.
+
+### Verification
+
+- Clean locked npm install with scripts disabled on Node 24.24.0/npm 11.21.3: PASS.
+- Final `npm run verify` on Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2: PASS. Each uses separately provisioned Chromium on Linux; 42/42 deterministic tests, formatting, actual installed tarball/consumer example and WASM bytes, real offline browser contracts and cleanup, npm audit (0 vulnerabilities reported). All 40 original functional/integrity regressions remain; five now-obsolete custom approval/RustSec gate tests were replaced with two relevant consolidation/release policy tests.
+- Consolidation regeneration `node tools/consolidate-licenses.mjs --check`: PASS, exact generated bytes. Installed tarball notice files and sysroot HTML checked byte-for-byte; source archives, full evidence and maintainer artifacts confirmed absent from npm.
+- All 413 original files under src/, vendor/ and third_party/ compared byte-for-byte against the previous release preparation ZIP: PASS. WASM SHA-256 `2374bb5ed0d7efa31ad7fcc7c27075cf7a63210acd440a4a25fd426557c84f0b`; 6,730,243 bytes. Exported API and optimized SDK unchanged. Consumer import namespace changes from the former organizational scope to the personal scope, as requested.
+- Both GitHub workflow YAML files parsed locally; existing SHA-pinned actions retained; explicit new owner/tag, private flag, npm verification, OIDC environment and exact tarball digest policy checked. No workflows actually run on GitHub.
+- The previous successful macOS live network run remains relevant to the identical binary/runtime; no new live-network test, native build, RustSec scan or security certification was attempted in this simplification.
+
+### Verification limitations
+
+The intended public source tag and the new repository are not assumed to be available yet. Before publishing, verify ownership/transfer rights, personal npm scope access, exact-source accessibility (including MPL archives and any modifications), existing package/version availability, and trusted-publisher/environment configuration. GitHub hosted CI, OIDC and provenance have not been executed. The protected environment and trusted publishing must be configured by the account owner. A first publication may require the separate npm bootstrap described in the release guide.
+
+This is not legal advice, an exhaustive copyright/linker audit, a browser/device performance test, or a fresh security review of Veilid. No changes were pushed and nothing published. The npm audit result applies to npm dependencies only.

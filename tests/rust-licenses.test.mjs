@@ -125,3 +125,19 @@ test('SDK build provenance describes the distributed WASM bytes', async () => {
     ]);
   }
 });
+
+test('consolidated notices preserve every reviewed text and match the checked-in artifact', async () => {
+  const { consolidateLicenses } = await import('../tools/consolidate-licenses.mjs');
+  const result = await consolidateLicenses();
+  assert.equal(result.packages, inventory.packages.length);
+  assert(result.unique < result.files, 'identical notice files should be deduplicated');
+  assert.deepEqual(result.bytes, await readFile('THIRD_PARTY_LICENSES.txt'));
+  for (const pkg of inventory.packages) {
+    assert(
+      result.bytes.includes(Buffer.from(pkg.name + '@' + pkg.version + ' [' + pkg.scope + ']')),
+    );
+    for (const path of pkg.notice_files) {
+      if (!path.startsWith('../')) assert(result.bytes.includes(await read(path)), path);
+    }
+  }
+});

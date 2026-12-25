@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { packageVeilidAssets } from '@celemiab/veilid-wasm-runtime/static-assets';
+import { packageVeilidAssets } from '@felixsand/veilid-wasm-runtime/static-assets';
 import { createHash } from 'node:crypto';
 import { mkdir, writeFile, copyFile } from 'node:fs/promises';
 import { resolve, join } from 'node:path';

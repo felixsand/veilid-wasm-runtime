@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
-import { WatchRegistry } from '@celemiab/veilid-wasm-runtime';
+import { WatchRegistry } from '@felixsand/veilid-wasm-runtime';
 
 // A simulated registration illustrates ownership and backoff without a network.
 let now = 0;
