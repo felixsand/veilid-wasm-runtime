@@ -2,28 +2,14 @@
 
 An independent, framework-free browser runtime for Veilid WASM 0.6.0. It loads the upstream SDK, manages the native core and routing readiness, provides typed DHT record operations and watch-registration coordination, and packages browser assets. It does not impose an application protocol, account system, encryption scheme, backend or UI.
 
-The library uses native ES modules and has no production npm dependencies. Version 0.1.0 is not yet published; the examples work with a locally packed tarball.
+The library uses native ES modules and has no production npm dependencies.
 
 Veilid is upstream beta software. This project focuses on browser integration, lifecycle management and reproducible SDK packaging, not independent upstream security certification. See [SECURITY.md](SECURITY.md) for the scope, known upstream findings and reporting guidance.
 
 ## Install
 
-After public registry release:
-
 ```sh
 npm install @felixsand/veilid-wasm-runtime
-```
-
-Until then, from the source checkout:
-
-```sh
-npm pack
-```
-
-In your consuming project:
-
-```sh
-npm install /absolute/path/to/felixsand-veilid-wasm-runtime-0.1.0.tgz
 ```
 
 Node.js 24 and 26 are the intended build/tooling versions. The runtime itself is browser-oriented. Serve over HTTPS or loopback HTTP; use a browser with WebAssembly, WebCrypto, IndexedDB and appropriate network transport support. Web Locks and BroadcastChannel support enable optional cross-tab coordination.

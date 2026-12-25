@@ -8,7 +8,7 @@ First-party runtime source is MPL-2.0 ([LICENSE](LICENSE)); original SDK license
 
 ## Corresponding source under MPL-2.0
 
-The npm package contains first-party source in `src/`, consumer examples and the asset helper. The complete matching source repository (including original archives, build instructions and full review evidence) is provided separately. The intended public release reference is [v0.1.0 source](https://github.com/felixsand/veilid-wasm-runtime/tree/v0.1.0). Before publishing, the distributor must make this exact source revision publicly accessible and confirm that the links work. Until then use the full source ZIP/check-out supplied with the candidate; the tag is not assumed to be live.
+The npm package contains first-party source in `src/`, consumer examples and the asset helper. The complete matching source repository (including original archives, build instructions and full review evidence) is provided separately. The public release reference is [v0.1.0 source](https://github.com/felixsand/veilid-wasm-runtime/tree/v0.1.0).
 
 The unmodified corresponding upstream sources can also be obtained directly:
 

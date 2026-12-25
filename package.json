@@ -1,7 +1,6 @@
 {
   "name": "@felixsand/veilid-wasm-runtime",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "Browser Veilid WASM lifecycle, DHT record services and immutable asset packaging",
   "exports": {
