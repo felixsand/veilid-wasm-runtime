@@ -37,7 +37,9 @@ test('Rust license evidence manifest covers all files and pinned source archive'
   );
   assert.deepEqual(
     [...manifest.keys()].sort(),
-    (await files(licenses)).filter((p) => p !== 'SHA256SUMS').sort(),
+    (await files(licenses))
+      .filter((p) => p !== 'SHA256SUMS' && p.split('/').pop() !== '.DS_Store')
+      .sort(),
   );
   for (const [file, digest] of manifest) assert.equal(hash(await read(file)), digest, file);
   assert.equal(
