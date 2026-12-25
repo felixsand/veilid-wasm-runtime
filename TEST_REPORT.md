@@ -47,5 +47,34 @@ Baseline: supplied MPL-2.0 source archive; public GitHub view displayed only REA
 - 33/33 tests passed; the complete deterministic verification pipeline passed on Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 (Linux, headless Chromium).
 - Both existing browser contracts and the new disconnected live example loading check passed. The installed npm artifact contains and serves the live example; the original ten vendor files and archived upstream source hashes remain unchanged.
 - The npm package-contract parser supports both npm 11 array and npm 12 keyed-object reports.
-- The public-network interoperability test itself has not been validated; it is deliberately opt-in.
+- The baseline WASM public-network contract subsequently passed on the maintainer’s Mac (reported 25 December 2026): independent initial retrieval, a matching native watch change without reader polling, and retrieval of the updated revision. Manual screenshots independently showed sequence 1 in the native notification after publishing revision 1. This evidence applies to the original unoptimized SDK, not a later rebuilt binary.
 - This archive represents the locally revised source baseline, not a copy of the maintainer's latest Mac checkout. Compare any local build artifacts and modifications before merging.
+
+## Optimized SDK and Rust/WASM license review — 25 December 2026
+
+### Actual build
+
+- Downloaded and installed Rust/Cargo 1.95.0 and both host and wasm32-unknown-unknown standard-library components, verifying the four distribution archives against their official Rust channel hashes.
+- Used wasm-bindgen-cli 0.2.121 and the official Binaryen `version_134.a` Linux x86_64 release, whose CLI reports version 134; its archive matched the published SHA-256.
+- The fresh locked Cargo size-profile build succeeded. All 1,626 regular files in the extracted source tree matched the pinned archive. No upstream source changes.
+- Executed the official upstream script twice: `release --no-wasm-opt --locked --message-format=json` for pre-optimization evidence, followed by `release --locked` for the actual optimized SDK. All nine non-WASM files were identical to the supplied vendor package and to the fresh pre-optimization SDK.
+- Exact WebAssembly export (765) and import (271) sets matched before/after optimization. The generated SDK's version, enabled protocols/crypto and upstream bootstrap also passed the real unit tests.
+- Raw WASM: 11,155,204 bytes before and 6,730,243 after (39.7% smaller). Level-6 gzip using the same Node implementation: 3,001,763 before, 2,462,678 after (18.0% smaller). The original Mac-produced baseline had different bytes, so exact cross-platform reproducibility is not claimed. Current binary SHA-256: `2374bb5ed0d7efa31ad7fcc7c27075cf7a63210acd440a4a25fd426557c84f0b`.
+- See `third_party/sdk-build.json` for detailed provenance. The maintained wrapper was syntax-checked and its measurement helper executed; the underlying upstream commands were executed directly in the verified extracted tree rather than repeating the entire fresh-extract wrapper.
+
+### License evidence
+
+- Cargo normal/no-proc-macro and normal/build trees: 159 WASM normal-graph packages, 48 additional host-only packages. Compiler-artifact identity and target classification matched exactly.
+- 203 registry package archives in the reviewed graph matched the upstream lockfile checksums (four workspace crates come from the upstream source archive). License expressions, actual license/notice files, supplemental evidence and Rust standard-library copyright materials are included. Five exact registry source archives retained, including the two MPL-only registry crates.
+- No unresolved declared expression or missing notice-evidence path in the collected package inventory. No GPL-only, AGPL-only, LGPL-only, proprietary or unknown declared license in the resolved Cargo graph. This is a technical evidence review rather than legal sign-off or exact post-LTO attribution. See [docs/rust-licensing.md](docs/rust-licensing.md).
+
+### Verification of optimized SDK
+
+- Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 (Linux, separately provisioned headless Chromium): full `npm run verify` PASS on both.
+- 36/36 standalone tests: PASS, including three new license/provenance tests.
+- Real npm tarball installed in independent consumer; runtime assets and exact optimized WASM bytes served correctly: PASS.
+- Standalone real offline WASM runtime, documented local browser example, and disconnected live network example loading: PASS.
+- npm audit reported zero known npm dependency vulnerabilities. This does not scan Rust vulnerabilities.
+- A live public-network test of this **optimized** artifact was not performed. The prior successful Mac network result covers the old unoptimized artifact only. Maintainer should rerun `npm run test:network` with the optimized SDK before release.
+
+No npm publication or GitHub push. The package remains private for final legal/compliance and deployment review.

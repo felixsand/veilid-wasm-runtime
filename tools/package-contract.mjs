@@ -44,8 +44,27 @@ try {
     'vendor/veilid_wasm_bg.wasm',
     'third_party/veilid-v0.6.0.tar.gz',
     'third_party/upstream-sdk-sha256.txt',
+    'third_party/sdk-build.json',
+    'third_party/rust-licenses/inventory.json',
+    'third_party/rust-licenses/compiled-artifacts.json',
+    'third_party/rust-licenses/SHA256SUMS',
+    'third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html',
+    'third_party/rust-licenses/source/option-ext-0.2.0.crate',
+    'third_party/rust-licenses/source/indent-0.1.1.crate',
+    'docs/rust-licensing.md',
+    'tools/rust-license-review.py',
   ]) {
     assert(paths.has(name), name);
+  }
+  // All license evidence files must survive npm's packaging rules, not just
+  // the top-level notices and inventory.
+  const evidence = await readFile(
+    new URL('../third_party/rust-licenses/SHA256SUMS', import.meta.url),
+    'utf8',
+  );
+  for (const line of evidence.trim().split('\n')) {
+    const relative = line.slice(66);
+    assert(paths.has('third_party/rust-licenses/' + relative), relative);
   }
   await writeFile(join(temp, 'package.json'), '{"private":true,"type":"module"}');
   execFileSync(

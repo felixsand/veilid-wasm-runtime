@@ -36,7 +36,9 @@
     "examples",
     "rust-toolchain.toml",
     "tools/package-contract.mjs",
-    "tools/network-contract.mjs"
+    "tools/network-contract.mjs",
+    "tools/sdk-build-info.mjs",
+    "tools/rust-license-review.py"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -54,7 +56,8 @@
     "example:watch": "node examples/watch-registry.mjs",
     "test:package": "node tools/package-contract.mjs",
     "example:network": "node examples/serve.mjs --network",
-    "test:network": "node tools/network-contract.mjs"
+    "test:network": "node tools/network-contract.mjs",
+    "test:licenses": "node --test tests/rust-licenses.test.mjs"
   },
   "repository": {
     "type": "git",

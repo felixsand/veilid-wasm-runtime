@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "sdkVersion": "0.6.0",
+  "sourceArchiveSha256": "b59d8bad1e159831a54b0c00d0a77f38eb94e49b90b19df37320158dc518e587",
+  "mode": "upstream-optimized",
+  "sourceBuild": "locked upstream release build",
+  "rust": "rustc 1.95.0 (59807616e 2026-04-14)",
+  "cargo": "cargo 1.95.0 (f2d3ce0bd 2026-03-21)",
+  "wasmBindgen": "wasm-bindgen 0.2.121",
+  "binaryen": "wasm-opt version 134",
+  "optimizationFlags": [
+    "--converge",
+    "--low-memory-unused",
+    "--flatten",
+    "--rereloop",
+    "-Oz"
+  ],
+  "baseline": {
+    "sha256": "348429b25726b7b1880fdc6b7c58cf673f52a65169c02911b693725e150306b1",
+    "bytes": 11154164,
+    "gzipBytes": 3001845
+  },
+  "wasm": {
+    "sha256": "2374bb5ed0d7efa31ad7fcc7c27075cf7a63210acd440a4a25fd426557c84f0b",
+    "bytes": 6730243,
+    "gzipBytes": 2462678
+  },
+  "host": "x86_64-unknown-linux-gnu",
+  "binaryenDistribution": {
+    "tag": "version_134.a",
+    "url": "https://github.com/WebAssembly/binaryen/releases/download/version_134.a/binaryen-version_134.a-x86_64-linux.tar.gz",
+    "sha256": "1d36402f83ccef82f7d53ed5cc4a1f55b73b4e9e141e469397cdcdc33d46f6dd"
+  },
+  "sameBuildPreOptimization": {
+    "sha256": "ff61b9dc407b9c7d2e2b882bad54101f6acb90e9146c89c39209b61d14c0078f",
+    "bytes": 11155204,
+    "gzipBytes": 3001763
+  },
+  "verification": {
+    "originalNonWasmFilesByteIdentical": 9,
+    "sameBuildWasmImportsIdentical": 271,
+    "sameBuildWasmExportsIdentical": 765,
+    "upstreamSourceFilesCompared": 1626
+  }
+}

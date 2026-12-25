@@ -90,6 +90,7 @@ JSON here demonstrates serialization only, not application-layer encryption. Cho
 - [Troubleshooting](docs/troubleshooting.md): startup and DHT problems.
 - [Architecture](docs/architecture.md): boundaries and design constraints.
 - [Examples](examples/README.md): installable consumer examples.
+- [Rust/WASM licensing](docs/rust-licensing.md): target-specific dependency review, notices and source availability.
 - [Live network example](docs/live-network.md): two independent peers, publication, retrieval and native watches.
 
 ## Development
@@ -101,7 +102,7 @@ npm run verify
 npm pack --dry-run
 ```
 
-The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. See [BUILD.md](BUILD.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for maintainer instructions.
+The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks also validate the Rust license evidence and build provenance; they do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. Run the opt-in `npm run test:network` after rebuilding the SDK. See [BUILD.md](BUILD.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for maintainer instructions.
 
 ## License and attribution
 

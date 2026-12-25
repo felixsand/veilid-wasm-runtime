@@ -9,3 +9,5 @@
 - Expanded English consumer documentation, public JSDoc/type declarations and independent examples. Added packaged-consumer and example tests; configured a Node 24/26 CI matrix.
 - Removed historical downstream-specific SDK checks while retaining source integrity, SDK version and upstream feature checks.
 - Added an opt-in two-peer live DHT publication, retrieval and native watch example, plus isolated browser-context integration contract.
+- Added the locked WASM Rust dependency licensing inventory, license and source evidence, reproducible collector, and checksum/packaging verification tests. Added SDK build provenance and size reporting; kept publication disabled pending final compliance review.
+- Rebuilt the locked upstream SDK from source and applied the official Binaryen 134 release optimization pass; the WASM decreased by 39.7% raw and 18.0% gzip versus the same-build unoptimized output. Preserved all generated JavaScript and declaration files and default SDK features.

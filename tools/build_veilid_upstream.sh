@@ -15,7 +15,7 @@ BINARYEN_VERSION="134"
 ARCHIVE="$ROOT/third_party/veilid-v$VEILID_VERSION.tar.gz"
 ARCHIVE_SHA256="b59d8bad1e159831a54b0c00d0a77f38eb94e49b90b19df37320158dc518e587"
 
-# The checked-in baseline was built without wasm-opt. Allow an explicit
+# The original supplied baseline was built without wasm-opt. Allow an explicit
 # reproduction mode while keeping upstream optimization on for future releases.
 BUILD_ARGS=(release --locked)
 if [[ "${1:-}" == "--no-wasm-opt" && "$#" == 1 ]]; then
@@ -38,8 +38,16 @@ if [[ "$(wasm-bindgen --version)" != "wasm-bindgen $WASM_BINDGEN_VERSION" ]]; th
     exit 1
 fi
 
-if [[ "$#" == 0 && "$(wasm-opt --version)" != "wasm-opt version $BINARYEN_VERSION" ]]; then
-    echo "Install Binaryen $BINARYEN_VERSION first." >&2
+if [[ "$#" == 0 ]]; then
+    # Some builds print a commit identifier after the major version.
+    if ! [[ "$(wasm-opt --version)" =~ ^wasm-opt\ version\ $BINARYEN_VERSION($|[[:space:]]) ]]; then
+        echo "Install Binaryen $BINARYEN_VERSION first." >&2
+        exit 1
+    fi
+fi
+target_libdir="$(rustc --print target-libdir --target wasm32-unknown-unknown)"
+if ! compgen -G "$target_libdir/libstd-*.rlib" > /dev/null; then
+    echo "Install the wasm32-unknown-unknown target for Rust $RUST_VERSION." >&2
     exit 1
 fi
 
@@ -49,7 +57,7 @@ source_dir="$(mktemp -d "$ROOT/build/veilid-upstream-XXXXXX")"
 tar -xzf "$ARCHIVE" -C "$source_dir" --strip-components=1
 
 # Remove environment overrides that could alter upstream build settings.
-unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_TARGET_DIR
+unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_TARGET_DIR CARGO_BUILD_TARGET CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS
 
 # 3. Run the official upstream build script with default features.
 # --locked uses the pinned Cargo dependencies.
@@ -78,24 +86,39 @@ await sdk.default({
 assert.equal(sdk.veilidClient.versionString(), expectedVersion);
 
 const features = sdk.veilidClient.features();
-assert(!features.includes('footgun-nodeid-target'));
+for (const feature of ['enable-protocol-wss', 'enable-protocol-webtransport', 'enable-crypto-vld0']) {
+  assert(features.includes(feature), feature);
+}
+assert(!features.some((feature) => feature.startsWith('footgun-') || feature === 'mock-api'));
 
 console.log('Verified upstream features:', features);
 JS
 
-# 5. Replace the old SDK with the complete, unchanged upstream build output.
-# This includes the WASM binary, JavaScript bindings, types and license.
-rm -rf "$ROOT/vendor"
-cp -R "$sdk_dir" "$ROOT/vendor"
+# 5. Measure and stage the fully generated SDK before replacing the old one.
+mode=upstream-optimized
+if [[ "$#" != 0 ]]; then mode=upstream-unoptimized; fi
+node "$ROOT/tools/sdk-build-info.mjs" "$sdk_dir" "$ROOT/vendor/veilid_wasm_bg.wasm" \
+    "$source_dir/sdk-build.json" "$mode"
 
-# 6. Record hashes for the source archive and every vendored file.
-# Sort relative paths for a consistently ordered integrity manifest.
+# Keep a rollback copy in the ignored build directory. No upstream files are
+# patched or selectively copied; install the complete generated package.
+cp -R "$sdk_dir" "$source_dir/vendor"
 (
-    cd "$ROOT"
-    {
-        sha256sum "third_party/veilid-v$VEILID_VERSION.tar.gz"
-        find vendor -type f -print0 | sort -z | xargs -0 sha256sum
-    } > third_party/upstream-sdk-sha256.txt
-)
+    cd "$source_dir"
+    find vendor -type f -print0 | sort -z | xargs -0 sha256sum
+) > "$source_dir/vendor-sha256.txt"
+printf '%s  %s\n' "$ARCHIVE_SHA256" "third_party/veilid-v$VEILID_VERSION.tar.gz" > "$source_dir/upstream-sdk-sha256.txt"
+cat "$source_dir/vendor-sha256.txt" >> "$source_dir/upstream-sdk-sha256.txt"
 
-echo "Upstream SDK installed unchanged. Run npm run verify before accepting the regenerated artifacts."
+cp "$ROOT/third_party/upstream-sdk-sha256.txt" "$source_dir/upstream-sdk-sha256.previous.txt"
+if [[ -f "$ROOT/third_party/sdk-build.json" ]]; then
+    cp "$ROOT/third_party/sdk-build.json" "$source_dir/sdk-build.previous.json"
+fi
+mv "$ROOT/vendor" "$source_dir/vendor-previous"
+mv "$source_dir/vendor" "$ROOT/vendor"
+cp "$source_dir/sdk-build.json" "$ROOT/third_party/sdk-build.json"
+cp "$source_dir/upstream-sdk-sha256.txt" "$ROOT/third_party/upstream-sdk-sha256.txt"
+
+echo "Upstream SDK installed. Previous vendor retained at $source_dir/vendor-previous."
+echo "Run npm run verify and the opt-in npm run test:network before accepting the regenerated artifacts."
+echo "Review the pinned Rust license evidence using tools/rust-license-review.py and --source $source_dir."

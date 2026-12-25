@@ -1,0 +1,70 @@
+{
+  "bosion-2.0.2/LICENSE": {
+    "origin": "https://raw.githubusercontent.com/watchexec/watchexec/0bb97e42e91df2098a761950dea6b71df3ee5158/LICENSE",
+    "sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1"
+  },
+  "gloo-events-0.3.0/LICENSE-APACHE": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/07345515229f46045cfa4f480ae401a464a4569a/LICENSE-APACHE",
+    "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+  },
+  "gloo-events-0.3.0/LICENSE-MIT": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/07345515229f46045cfa4f480ae401a464a4569a/LICENSE-MIT",
+    "sha256": "5a6f5443ea473f130adbdcf84254761d1292bc79759b5253915d4b5e7afbef66"
+  },
+  "gloo-timers-0.4.0/LICENSE-APACHE": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/c8feeb18bf5dde6b7aed80c749e1aef89b34fb52/LICENSE-APACHE",
+    "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+  },
+  "gloo-timers-0.4.0/LICENSE-MIT": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/c8feeb18bf5dde6b7aed80c749e1aef89b34fb52/LICENSE-MIT",
+    "sha256": "5a6f5443ea473f130adbdcf84254761d1292bc79759b5253915d4b5e7afbef66"
+  },
+  "gloo-utils-0.2.0/LICENSE-APACHE": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/f3bb1d1a1c33dbcccaf26446aca7d0cea8e9d574/LICENSE-APACHE",
+    "sha256": "a60eea817514531668d7e00765731449fe14d059d3249e0bc93b36de45f759f2"
+  },
+  "gloo-utils-0.2.0/LICENSE-MIT": {
+    "origin": "https://raw.githubusercontent.com/rustwasm/gloo/f3bb1d1a1c33dbcccaf26446aca7d0cea8e9d574/LICENSE-MIT",
+    "sha256": "5a6f5443ea473f130adbdcf84254761d1292bc79759b5253915d4b5e7afbef66"
+  },
+  "indent-0.1.1/LICENSES/MPL-2.0.txt": {
+    "origin": "https://git.sr.ht/~ilkecan/indent-rs/blob/1c0e64c0e08a8edd0a9cf7f3208daa2d8c1afe11/LICENSES/MPL-2.0.txt",
+    "sha256": "5decfe23d7ff1025df60a2b05696cf036e7160c370bf831c7c6787ff563d0ce2"
+  },
+  "keyvaluedb-0.2.8/LICENSE-APACHE": {
+    "origin": "https://gitlab.com/veilid/keyvaluedb/-/raw/2156912d9a6d9c5de5e7b2e275a64d7e75d28400/LICENSE-APACHE",
+    "sha256": "2e564da91a4d0bc84f3ca7bd58771c89f0df07b702ea352b38ac505fdb4999e4"
+  },
+  "keyvaluedb-0.2.8/LICENSE-MIT": {
+    "origin": "https://gitlab.com/veilid/keyvaluedb/-/raw/2156912d9a6d9c5de5e7b2e275a64d7e75d28400/LICENSE-MIT",
+    "sha256": "6060f17c9de5e5fab148badb37b908726024d823a2bdcc63a222d6406d59f75d"
+  },
+  "pharos-0.5.3/UNLICENSE.txt": {
+    "origin": "https://raw.githubusercontent.com/spdx/license-list-data/v3.27.0/text/Unlicense.txt (canonical text; exact pharos README declares Unlicense)",
+    "sha256": "0bdebfeda07d45dada625ae1317c6f833186e798b171d0db640bcf32e92a8240"
+  },
+  "tsify-macros-0.5.7/LICENSE_APACHE": {
+    "origin": "tsify 0.5.7 registry archive, same repository commit 747541cfa11cb9002f8c58fa668fd13065282c0a as tsify-macros",
+    "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a"
+  },
+  "tsify-macros-0.5.7/LICENSE_MIT": {
+    "origin": "tsify 0.5.7 registry archive, same repository commit 747541cfa11cb9002f8c58fa668fd13065282c0a as tsify-macros",
+    "sha256": "23b988ff99c59aba4e37e7709d3d2102096203bb83a077cbc1aad04dd7a77244"
+  },
+  "web-transport-trait-0.5.2/LICENSE-APACHE": {
+    "origin": "https://raw.githubusercontent.com/moq-dev/web-transport/14c0befc3dc6d972a7b86ff41925a9bc6083543f/LICENSE-APACHE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "web-transport-trait-0.5.2/LICENSE-MIT": {
+    "origin": "https://raw.githubusercontent.com/moq-dev/web-transport/14c0befc3dc6d972a7b86ff41925a9bc6083543f/LICENSE-MIT",
+    "sha256": "a1073dd45800c01420a85b3cf3ed705d53162b3cc05b461d9336960c812716e3"
+  },
+  "web-transport-wasm-0.8.8/LICENSE-APACHE": {
+    "origin": "https://raw.githubusercontent.com/moq-dev/web-transport/c878557faabdc1faf2052959c30949ff1c90f182/LICENSE-APACHE",
+    "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  },
+  "web-transport-wasm-0.8.8/LICENSE-MIT": {
+    "origin": "https://raw.githubusercontent.com/moq-dev/web-transport/c878557faabdc1faf2052959c30949ff1c90f182/LICENSE-MIT",
+    "sha256": "a1073dd45800c01420a85b3cf3ed705d53162b3cc05b461d9336960c812716e3"
+  }
+}
