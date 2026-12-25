@@ -19,6 +19,7 @@ export class WatchRegistry extends Map {
     this.retries = new Map();
     this.losses = new Map();
   }
+  /** Check whether a registration may start without overlap or backoff. */
   canRegister(key) {
     return (
       !this.closed &&
@@ -27,6 +28,7 @@ export class WatchRegistry extends Map {
       this.clock() >= (this.retries.get(key)?.at ?? 0)
     );
   }
+  /** Start one registration and return its status, or undefined if ineligible. */
   register(key, register, onError = () => {}) {
     if (!this.canRegister(key)) return;
     const status = { task: null, at: this.clock() };
@@ -60,6 +62,7 @@ export class WatchRegistry extends Map {
     return status;
   }
   // The first loss can immediately repair; a pending call cannot overlap.
+  /** Mark a registration lost without allowing overlapping pending calls. */
   lose(key) {
     const status = this.get(key);
     super.delete(key);
@@ -77,6 +80,7 @@ export class WatchRegistry extends Map {
     this.lose(key);
     return existed;
   }
+  /** Invalidate watch ownership; true means a registration is still outstanding. */
   close() {
     this.closed = true;
     this.clear();

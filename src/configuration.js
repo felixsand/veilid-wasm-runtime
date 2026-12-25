@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/** Return upstream configuration with a stable namespace and supported overrides. */
 export function makeConfig(client, namespace, overrides = {}) {
   const config = client.defaultConfig();
   config.programName = overrides.programName ?? config.programName;

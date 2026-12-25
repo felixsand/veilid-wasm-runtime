@@ -31,7 +31,11 @@
     "CHANGELOG.md",
     "tools/browser-contract.mjs",
     "tools/static-assets.d.mts",
-    "LICENSE"
+    "LICENSE",
+    "docs",
+    "examples",
+    "rust-toolchain.toml",
+    "tools/package-contract.mjs"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -39,12 +43,15 @@
   "scripts": {
     "test": "node --test tests/*.test.mjs",
     "audit": "npm audit --audit-level=low",
-    "verify": "npm run format:check && npm test && npm run test:browser && npm run audit",
+    "verify": "npm run format:check && npm test && npm run test:package && npm run test:browser && npm run audit",
     "build:sdk": "bash tools/build_veilid_upstream.sh",
     "deps:outdated": "npm outdated",
     "test:browser": "node tools/browser-contract.mjs",
-    "format": "prettier --write src tests tools/*.mjs",
-    "format:check": "prettier --check src tests tools/*.mjs"
+    "format": "prettier --write src tests tools/*.mjs examples/*.mjs tools/*.d.mts examples/*.html examples/*.mts",
+    "format:check": "prettier --check src tests tools/*.mjs examples/*.mjs tools/*.d.mts examples/*.html examples/*.mts",
+    "example": "node examples/serve.mjs",
+    "example:watch": "node examples/watch-registry.mjs",
+    "test:package": "node tools/package-contract.mjs"
   },
   "repository": {
     "type": "git",

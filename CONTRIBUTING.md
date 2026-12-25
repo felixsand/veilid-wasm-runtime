@@ -1,6 +1,6 @@
 # Contributing
 
-Make small, independently testable changes. Use Node 24 LTS, `npm ci`, and `npm run verify`. Add regressions for changes to lifecycle, record semantics, release and ownership; use synthetic keys and values only. Keep the public API application-independent.
+Make small, independently testable changes. Use Node 24 or 26, `npm ci`, and `npm run verify`. Add regressions for changes to lifecycle, record semantics, release and ownership; use synthetic keys and values only. Keep the public API application-independent.
 
 ## Licensing
 

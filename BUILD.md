@@ -2,13 +2,13 @@
 
 ## Normal JavaScript development
 
-Use Node 24 LTS (`.nvmrc`), npm ci, and npm run verify. Runtime source is native browser ES modules; no Rust or transpiler is required in a normal checkout. The package exports runtime ES modules and a Node-only static asset helper.
+Use Node 24 or 26 (`.nvmrc`), npm ci, and npm run verify. Runtime source is native browser ES modules; no Rust or transpiler is required in a normal checkout. The package exports runtime ES modules and a Node-only static asset helper.
 
 The default SDK loader imports the checked-in WASM glue while fetching the WASM response concurrently. A bundler must preserve the asynchronous import boundary, or the host can use the provided static assets emitter. The emitter callback has signature `emit(key, filename, bytes): Promise<string>` and must return the final relative URL. Emit the result in one assets directory. Hash final bytes, serve JavaScript and WASM with correct MIME types; do not rewrite WASM ABI keys, and keep old immutable assets available.
 
 ## Optional upstream SDK reproduction
 
-See THIRD_PARTY_NOTICES.md. With Rust 1.95.0, wasm32 target and wasm-bindgen-cli 0.2.121, run `npm run build:sdk`. Archive, SDK license, declarations, and SHA-256 manifest are shipped in the package. Run all tests and inspect the resulting package before accepting hashes or changing version. Do not copy application code or branding into this repository.
+See THIRD_PARTY_NOTICES.md. With Rust 1.95.0, wasm32 target and wasm-bindgen-cli 0.2.121 and Binaryen 134, run `npm run build:sdk`. Archive, SDK license, declarations, and SHA-256 manifest are shipped in the package. The default rebuild runs the upstream wasm-opt pass. To reproduce the original bundled build configuration (which skipped it), run `npm run build:sdk -- --no-wasm-opt`; Binaryen is not required in that mode. Exact cross-platform binary reproducibility is not established. Run all tests and inspect the resulting package before accepting hashes or changing version. Do not copy application code or branding into this repository.
 
 ## Distribution and MPL-2.0 compliance
 

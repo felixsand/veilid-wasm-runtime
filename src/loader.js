@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 
+/** Memoize asynchronous SDK loading and WASM initialization; allow retries after failure. */
 export function createSdkLoader({ timed = (_name, fn) => fn(), recordTiming = () => {} } = {}) {
   let sdkPromise;
   return () =>

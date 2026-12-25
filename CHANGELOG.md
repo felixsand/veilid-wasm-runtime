@@ -6,3 +6,5 @@
 - Independent test suite, immutable static asset helper and Node 24 LTS verification.
 - Adopted MPL-2.0 for the first-party runtime, tests and tooling; added source headers, root license, npm metadata and distribution guidance.
 - Registry publication remains disabled pending final release and third-party compliance review.
+- Expanded English consumer documentation, public JSDoc/type declarations and independent examples. Added packaged-consumer and example tests; configured a Node 24/26 CI matrix.
+- Removed historical downstream-specific SDK checks while retaining source integrity, SDK version and upstream feature checks.

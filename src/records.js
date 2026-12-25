@@ -35,6 +35,7 @@ export class DhtAdapter {
   pair(value) {
     return this.sdk.KeyPair.parse(value);
   }
+  /** Generate a secret VLD0 writer keypair as text. */
   generate() {
     const c = this.client.getCrypto('VLD0'),
       p = c.generateKeyPair();
@@ -45,6 +46,7 @@ export class DhtAdapter {
       c.free();
     }
   }
+  /** Extract the typed public key from a writer keypair. */
   publicKey(writer) {
     const p = this.pair(writer),
       k = p.key;
@@ -55,6 +57,7 @@ export class DhtAdapter {
       p.free();
     }
   }
+  /** Derive the encoded bare member identifier. */
   memberId(publicKey) {
     const p = this.sdk.PublicKey.parse(publicKey),
       m = this.client.generateMemberId(p),
@@ -67,6 +70,7 @@ export class DhtAdapter {
       p.free();
     }
   }
+  /** Construct a one-member SMPL schema; manage returned native member wrapper ownership. */
   memberSchema(publicKey, memberCount = 1, ownerCount = 1) {
     return {
       SMPL: {
@@ -77,6 +81,7 @@ export class DhtAdapter {
       },
     };
   }
+  /** Derive a secret using caller-provided domain separation bytes. */
   sharedSecret(writer, other, domain) {
     const p = this.pair(writer),
       pub = this.sdk.PublicKey.parse(other),
@@ -94,6 +99,7 @@ export class DhtAdapter {
       c.free();
     }
   }
+  /** Derive the bare record ID; not the complete read capability. */
   async keyFor(schema, writer) {
     const p = this.pair(writer),
       pub = p.key;
@@ -128,6 +134,7 @@ export class DhtAdapter {
     desc.owner?.free?.();
     return { key, owner, schema };
   }
+  /** Create a DHT record, or open the supplied existing full capability. */
   async ensure(schema, writer, existing = null) {
     if (existing) return this.open(existing, writer);
     const bare = await this.keyFor(schema, writer);
@@ -153,6 +160,7 @@ export class DhtAdapter {
       if (this.recordOperations.get(key) === task) this.recordOperations.delete(key);
     });
   }
+  /** Open a record; optional writer grants write access. Serializes per-key open operations. */
   open(key, writer = null) {
     return this.recordOperation(key, () => this.openRecord(key, writer));
   }
@@ -172,6 +180,7 @@ export class DhtAdapter {
       p?.free();
     }
   }
+  /** Read/decode a subkey; force defaults to true. Returns null when no value exists. */
   async read(key, subkey, crypt, force = true) {
     const k = this.typed(key);
     try {
@@ -184,6 +193,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Confirm an online single-writer update using SDK-local sequence and value evidence. */
   async write(key, subkey, crypt, value) {
     // v0.6.0 may return undefined after an online fanout misses consensus
     // even with allowOffline:false (set_value.rs converts final TryAgain).
@@ -257,6 +267,7 @@ export class DhtAdapter {
   // Initial root only: a queued value is not a confirmed publication.
   // Inspect the SDK's local subkey sequence and signed/decrypted logical
   // value. This does not perform a second DHT network lookup.
+  /** Inspect local subkey zero for a matching serialized logical value and queue state. */
   async rootPublicationLocal(key, crypt, raw) {
     const k = this.typed(key);
     try {
@@ -425,6 +436,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Compatibility wrapper around publishCandidate with recovery and step callbacks. */
   async publishRoot(key, crypt, value, onRecovery = () => {}, waitMs = 25000, step = () => {}) {
     // Published roots must use the same safe queued replay as new roots.
     // Never force a different signed value after a flush timeout.
@@ -436,6 +448,7 @@ export class DhtAdapter {
       },
     });
   }
+  /** Publish subkey zero, recovering an exact queued candidate when possible. */
   async publishCandidate(
     key,
     crypt,
@@ -465,6 +478,7 @@ export class DhtAdapter {
   // Caller must prove this capability was never exposed. Closing/deleting a
   // local record removes its pending SDK writes and refresh ownership, not
   // copies already stored by remote DHT nodes.
+  /** Delete local record state only; capability must never have been exposed. */
   discardUnpublished(key) {
     return this.recordOperation(key, () => this.discardRecord(key));
   }
@@ -495,6 +509,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Register a native watch for an inclusive subkey range. */
   async watch(key, first, last = first) {
     const k = this.typed(key);
     try {
@@ -503,6 +518,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Read the SDK-local sequence number for a subkey. */
   async localSequence(key, subkey) {
     const k = this.typed(key);
     try {
@@ -511,6 +527,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Report integer sequences for subkeys 1 through capacity. */
   async inspectSlots(key, capacity, local = false) {
     const k = this.typed(key);
     try {
@@ -560,6 +577,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Hand off subkey zero to the SDK with offline queueing allowed; not a remote receipt. */
   async queueOwned(key, crypt, value, kind = 'owner') {
     const k = this.typed(key),
       cacheKey = key + ':0',
@@ -587,6 +605,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Write an acknowledgement-gated shared slot; return false when busy or conflicting. */
   async sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
     const k = this.typed(key),
       raw = JSON.stringify(value);
@@ -644,6 +663,7 @@ export class DhtAdapter {
       k.free();
     }
   }
+  /** Best-effort close opened records and clear in-memory write bookkeeping. */
   async closeAll() {
     // Serialize only conflicting record lifecycle operations, not data lanes.
     const keys = new Set([...this.opened.keys(), ...this.recordOperations.keys()]);

@@ -36,25 +36,32 @@ export class VeilidNode {
     this.timings = {};
     this.activeTimings = new Map();
   }
+  /** Check whether the requested namespace differs from the active namespace. */
   scopeChanged(role, sid) {
     return this.sid !== sid;
   }
+  /** Acquire the configured lease and return the namespace. */
   async acquireNamespace(role, sid, options) {
     this.leaseRelease = await this.acquireLease(sid, options);
     return sid;
   }
+  /** Hook for producing the SDK configuration before startup. */
   configure(client, namespace, overrides) {
     return makeConfig(client, namespace, overrides);
   }
+  /** Stop the current core before switching scope. */
   async releaseForSwitch() {
     await this.stopCore();
   }
+  /** Advisory release hook; base implementation never yields. */
   async yieldIdleLease() {
     return false;
   }
+  /** Hook invoked after the native context and adapter exist. */
   onCoreStarted() {
     this.stage = 'warming connection';
   }
+  /** Handle SDK events; overriding ValueChange requires explicit wrapper ownership. */
   onUpdate(event) {
     if (event.kind === 'Attachment') this.updateAttachment(event);
     else releaseUpdate(event);
@@ -67,6 +74,7 @@ export class VeilidNode {
       this.readyWake?.();
     }
   }
+  /** Refresh the current attachment snapshot, coalescing concurrent requests. */
   refreshAttachment() {
     if (this.attachmentRefresh) return this.attachmentRefresh;
     const epoch = this.coreEpoch;
@@ -79,6 +87,7 @@ export class VeilidNode {
     });
     return this.attachmentRefresh;
   }
+  /** Accumulate rounded timing statistics in milliseconds. */
   recordTiming(name, ms) {
     ms = Math.max(0, Math.round(ms));
     const t = this.timings[name] ?? { n: 0, last: 0, max: 0 };
@@ -88,6 +97,7 @@ export class VeilidNode {
     t.sum = (t.sum ?? 0) + ms;
     this.timings[name] = t;
   }
+  /** Execute an operation and record its elapsed time. */
   async timed(name, fn) {
     const start = this.clock(),
       token = { name, start };
@@ -111,6 +121,7 @@ export class VeilidNode {
       ? `${a.state}, public Internet ${a.publicInternetReady ? 'ready' : 'not ready'}, ${a.livePeerCount ?? '?'} live peers, ${a.reliablePeerCount ?? '?'} reliable peers`
       : 'Network state unavailable.';
   }
+  /** Wait for public Internet routing readiness using attachment events and polling. */
   async waitReady(progress) {
     const until = this.clock() + this.attachTimeout;
     do {
@@ -143,6 +154,7 @@ export class VeilidNode {
       'Veilid public Internet routing is not ready. Retry to keep warming the connection.',
     );
   }
+  /** Start and attach the core, without waiting for public Internet routing readiness. */
   async ensureCore(role, sid, { foreground = false, progress } = {}) {
     // A foreground request racing an idle handoff or a failed speculative
     // startup must retry acquisition, not inherit the background rejection.
@@ -195,7 +207,6 @@ export class VeilidNode {
       this.client = this.sdk.veilidClient;
       if (
         this.client.versionString() !== SDK_VERSION ||
-        typeof this.sdk.pulseWebTransportStats === 'function' ||
         this.client.features().includes('footgun-nodeid-target')
       )
         throw Error('Veilid release mismatch. Deploy the matching upstream SDK.');
@@ -215,7 +226,7 @@ export class VeilidNode {
       });
       await this.timed('attach request', () => this.client.attach());
       // Stock 0.6.0 rejects Unsafe without a footgun feature. Retain the
-      // SDK's default safe/PreferOrdered context, as VeilidChat does. This
+      // SDK's default safe/PreferOrdered context. This
       // affects DHT RPC routing only; no direct NodeID/app messaging is used.
       this.ctx = this.sdk.VeilidRoutingContext.create();
       this.dht = this.adapterFactory(this.sdk, this.ctx);
@@ -230,16 +241,19 @@ export class VeilidNode {
       });
     await this.starting;
   }
+  /** Ensure foreground startup and record warm reuse. */
   async prepareCore(role, sid, progress) {
     const warmedCore = this.coreStartedAt;
     const wasWarming = !!(this.starting || this.ctx);
     await this.ensureCore(role, sid, { foreground: true, progress });
     if (wasWarming && warmedCore === this.coreStartedAt) this.warmReuse = (this.warmReuse ?? 0) + 1;
   }
+  /** Wait for readiness and record warmup duration. */
   async ready(progress) {
     await this.timed('routing readiness', () => this.waitReady(progress));
     this.warmupMs = Math.max(0, (this.attachedAt ?? this.clock()) - this.coreStartedAt);
   }
+  /** Start in foreground, then wait for routing readiness. */
   async init(role, sid, progress) {
     await this.prepareCore(role, sid, progress);
     await this.ready(progress);
@@ -260,10 +274,12 @@ export class VeilidNode {
       }
     }
   }
+  /** Load a JSON value from the SDK user-secret store or return null. */
   async loadSecret(key) {
     const v = await this.client.loadUserSecret(key);
     return v ? JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(v)) : null;
   }
+  /** Serialize and save a JSON value through the SDK user-secret store. */
   async saveSecret(key, value) {
     const bytes = new TextEncoder().encode(JSON.stringify(value)),
       client = this.client;
@@ -273,6 +289,7 @@ export class VeilidNode {
     this.secretTail = task;
     await task;
   }
+  /** Shut down core and release lease; retain lease if native shutdown fails. */
   async stopCore() {
     // A failed shutdown must not hand the namespace to another tab while
     // the native core may still be running.

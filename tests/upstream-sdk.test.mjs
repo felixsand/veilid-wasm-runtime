@@ -39,10 +39,6 @@ test('pristine SDK and source archive match all recorded source-package hashes',
   );
   const glue = await fs.readFile('vendor/veilid_wasm.js', 'utf8');
   assert.match(glue, /new WebTransport\(/);
-  assert.doesNotMatch(
-    glue,
-    /createGuardedWebTransport|pulse_webtransport_guard|pulseWebTransportStats/,
-  );
 });
 
 test('actual unmodified WASM reports 0.6.0, default transport features and unchanged upstream bootstrap', async () => {
@@ -54,8 +50,6 @@ test('actual unmodified WASM reports 0.6.0, default transport features and uncha
   for (const f of ['enable-protocol-wss', 'enable-protocol-webtransport', 'enable-crypto-vld0'])
     assert(features.includes(f), f);
   assert(!features.some((f) => f.startsWith('footgun-') || f === 'mock-api'));
-  assert(!('pulseWebTransportStats' in sdk));
-  assert(!('withDirectPeerInfo' in sdk.VeilidRoutingContext.prototype));
   for (const maxConnections of [16, 64]) {
     const config = makeConfig(client, 'test', { programName: 'runtime_test', maxConnections });
     assert.deepEqual(

@@ -17,6 +17,7 @@ function tryLease(name, locks) {
 // Background warmup never waits or displaces a running session. Foreground
 // acquisition queues briefly after asking an idle holder to shut down. Never
 // steal a Web Lock: a live WASM core may still own the persistent namespace.
+/** Acquire a same-origin Web Lock; null means unsupported, not exclusive ownership. */
 export async function browserLease(
   name,
   locks = globalThis.navigator?.locks,
@@ -33,6 +34,7 @@ export async function browserLease(
   const immediate = await tryLease(name, locks);
   if (immediate) return immediate;
   if (!foreground) throw new Error(busyMessage);
+  /** Invoke an optional callback, ignoring synchronous exceptions. */
   notify(onWait, waitMessage);
   const controller = new AbortController();
   return new Promise((resolve, reject) => {
@@ -60,6 +62,7 @@ export async function browserLease(
 }
 // The same-origin channel carries lifecycle requests only. Older versions do
 // not listen; their lock is respected and the user can close the old tab.
+/** Install lease coordination; return cleanup for the advisory broadcast channel. */
 export function coordinateBrowserLease(
   network,
   {

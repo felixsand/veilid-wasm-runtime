@@ -1,42 +1,107 @@
 # Veilid WASM Runtime
 
-A small, application-independent browser runtime for the stock Veilid WASM SDK. It handles SDK loading, node initialization, readiness, browser leases, typed DHT record operations, watch ownership and content-addressed asset generation.
+An independent, framework-free browser runtime for Veilid WASM 0.6.0. It loads the upstream SDK, manages the native core and routing readiness, provides typed DHT record operations and watch-registration coordination, and packages browser assets. It does not impose an application protocol, account system, encryption scheme, backend or UI.
 
-**Release candidate (0.1.0).** Intended npm name: `@celemiab/veilid-wasm-runtime`. Repository: [celemiab/veilid-wasm-runtime](https://github.com/celemiab/veilid-wasm-runtime). Licensed under [MPL-2.0](LICENSE). Registry publication remains disabled pending release and third-party compliance checks. The bundled upstream Veilid SDK remains MPL-2.0; see [third-party notices](THIRD_PARTY_NOTICES.md).
+**Version 0.1.0 is a prerelease candidate.** Registry publishing is intentionally disabled pending release review. The examples below work with a locally packed tarball. The library uses native ES modules; it has no declared production npm dependencies.
 
-## Quick start
+## Install
 
-Node.js 24 or 26 LTS and npm 11 are required for development. The browser runtime does not need Node in production.
+After public registry release:
 
 ```sh
-npm ci
-npm test
-npx playwright install chromium
-npm run verify
+npm install @celemiab/veilid-wasm-runtime
+```
+
+Until then, from the source checkout:
+
+```sh
 npm pack
 ```
 
-Install the generated tarball with `npm install /path/to/celemiab-veilid-wasm-runtime-0.1.0.tgz`. An npm registry release is not required for local development.
+In your consuming project:
 
-## API boundary
+```sh
+npm install /absolute/path/to/celemiab-veilid-wasm-runtime-0.1.0.tgz
+```
 
-- `createSdkLoader()`: load the pinned SDK and stream the WASM response on demand; retry a failed load.
-- `VeilidNode`: share in-flight startup, configure and attach a core, check public Internet readiness, track timings, and retain an exclusive lease until the core shuts down. Supply a stable program name and namespace and choose when to stop. A single WASM module instance owns one native core.
-- `DhtAdapter`: typed VLD0 record creation/open/close, key operations, read and queue/publish with exact local sequence verification. Inject application-specific encode/decode functions. These must preserve your application protocol and authentication requirements. Logical values must be JSON serializable. A queued or locally settled write is not a remote receipt.
-- `WatchRegistry`: maintain one registration per record, retry with bounded backoff and invalidate the old session on close. If a native registration remains outstanding, stop the core before reusing its namespace. Cancelled or stale callbacks must not reach a new session.
-- `browserLease` and `coordinateBrowserLease`: native local Web Locks and idle-holder coordination (no application traffic); supply application-specific lock names and channel.
-- `packageVeilidAssets` from `@celemiab/veilid-wasm-runtime/static-assets`: provide a hash-based emitter; receive final relative references for the SDK, WASM and independent browser runtime graph. See [BUILD.md](BUILD.md).
+Node.js 24 and 26 are the intended build/tooling versions. The runtime itself is browser-oriented. Serve over HTTPS or loopback HTTP; use a browser with WebAssembly, WebCrypto, IndexedDB and appropriate network transport support. Web Locks and BroadcastChannel support enable optional cross-tab coordination.
 
-No React, framework, backend, workspace state, invitation format, application encryption domains, brand assets or application persistence policy are included. Uses official Veilid 0.6.0 with default features and default safe routing (no direct messaging or safety override).
+## Quick start (working browser example)
 
-## Verification
+From the repository root, run:
 
-`npm run verify` runs deterministic adapter and lifecycle tests, pristine SDK provenance, a real offline Chromium WASM contract, and the dependency vulnerability gate. It does not measure live Internet routing, mobile performance or participant capacity. `npm run deps:outdated` reports version freshness separately from vulnerabilities.
+```sh
+npm run example
+```
 
-## License
+Open the printed loopback URL and select **Run example**. It initializes the actual SDK, creates a disposable DHT record, queues a JSON value, reads it locally and shuts down. Internet access is not necessary to demonstrate local queuing; no remote delivery is claimed. Only synthetic data is used. A second independent example runs with `npm run example:watch`.
 
-The first-party runtime, tests and tooling are licensed under the [Mozilla Public License 2.0](LICENSE) (SPDX: `MPL-2.0`). The bundled Veilid SDK and upstream archive retain their original licensing and attribution; other third-party components retain their respective licenses. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+To run the same browser example in a separate consumer project, copy the `examples/` folder there, install the tarball as above, and run `node examples/serve.mjs`. No bundler or extra npm dependency is required.
 
-The source form of the runtime is included in `src/` and `tools/`; the upstream Veilid 0.6.0 source archive is included in `third_party/`. These are distributed with the npm package. See [BUILD.md](BUILD.md) for reproduction instructions and source-availability obligations when distributing browser assets.
+### Integrate into your browser application
 
-MPL-2.0 permits integration with independently licensed applications, including proprietary applications. When distributing MPL-covered code, preserve its applicable notices and make the corresponding covered source (including distributed modifications) available under MPL-2.0. Other, separate files that do not contain MPL-covered code may retain their own licenses. For additional guidance, consult the [Mozilla MPL FAQ](https://www.mozilla.org/en-US/MPL/2.0/FAQ/).
+Use a bundler that preserves dynamic imports and WASM asset URLs, or follow [the deployment guide](docs/deployment.md) for a dependency-free asset emitter. This JavaScript is intended to run in the browser:
+
+```js
+import {
+  createSdkLoader,
+  VeilidNode,
+  browserLease,
+  DhtAdapter,
+} from '@celemiab/veilid-wasm-runtime';
+
+const codec = {
+  async encode(_context, _record, _subkey, value) {
+    return new TextEncoder().encode(JSON.stringify(value));
+  },
+  async decode(_context, _record, _subkey, bytes) {
+    return JSON.parse(new TextDecoder().decode(bytes));
+  },
+};
+
+const node = new VeilidNode({
+  loadSdk: createSdkLoader(),
+  loadConfig: async () => ({ programName: 'my_example' }),
+  acquireLease: (name, options) => browserLease('my_example:' + name, undefined, options),
+  adapterFactory: (sdk, ctx) => new DhtAdapter(sdk, ctx, codec),
+});
+
+try {
+  await node.init('client', 'default', console.log); // waits for public routing
+  // Use node.dht to create/open/read/write records.
+} finally {
+  try {
+    await node.dht?.closeAll();
+  } finally {
+    await node.stopCore();
+  }
+}
+```
+
+JSON here demonstrates serialization only, not application-layer encryption. Choose a stable namespace, persist capabilities securely, and specify your own authorization, authenticated encoding and retry policy. Treat record keys containing read capabilities and writer keypairs as secrets. Do not log them. One native core per WASM module instance; serialize shutdown and startup.
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): complete integration, record creation and cleanup.
+- [Configuration](docs/configuration.md): defaults, transport and browser leases.
+- [API reference](docs/api-reference.md): public entry points, arguments and contract.
+- [Record semantics](docs/records.md): delivery guarantees, retry, shared slots and watches.
+- [Deployment](docs/deployment.md): WASM MIME type, static files and content-addressed asset generation.
+- [Troubleshooting](docs/troubleshooting.md): startup and DHT problems.
+- [Architecture](docs/architecture.md): boundaries and design constraints.
+- [Examples](examples/README.md): installable consumer examples.
+
+## Development
+
+```sh
+npm ci
+npx playwright install chromium
+npm run verify
+npm pack --dry-run
+```
+
+The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. See [BUILD.md](BUILD.md) and [CONTRIBUTING.md](CONTRIBUTING.md) for maintainer instructions.
+
+## License and attribution
+
+First-party source, examples and tools: [MPL-2.0](LICENSE). The vendored upstream SDK and source archive retain their original terms. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and [BUILD.md](BUILD.md) for source availability, linked dependency review and distribution instructions. This is an independent library, not an official Veilid project release.

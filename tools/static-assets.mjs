@@ -4,11 +4,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+/** Absolute location of the installed package. */
 export const packageRoot = fileURLToPath(new URL('../', import.meta.url));
+/** Replace exactly one occurrence of the needle or reject. */
 export function replaceOnce(text, needle, replacement) {
   assert.equal(text.split(needle).length, 2, 'Expected exactly one occurrence of ' + needle);
   return text.replace(needle, replacement);
 }
+/** Emit the browser module graph and unchanged WASM through a caller-supplied emitter. */
 export async function packageVeilidAssets({ emit, source = packageRoot }) {
   const file = (rel) => fs.readFile(path.join(source, rel));
   const str = (rel) => fs.readFile(path.join(source, rel), 'utf8');
