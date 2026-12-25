@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import { serve } from '../examples/serve.mjs';
 
-const server = await serve();
+import { runContract } from './test-lifecycle.mjs';
+let server;
 let browser;
 let publisher;
 let reader;
@@ -46,7 +47,20 @@ async function retrieve(page, expectedRevision) {
   throw Error('Reader did not retrieve expected revision ' + expectedRevision);
 }
 
-try {
+async function stopPeer(page) {
+  if (!page) return;
+  if (await page.locator('#stop').isDisabled()) {
+    if ((await status(page)) === 'Not connected.') return;
+    throw new Error('Peer stop unavailable; forcing browser teardown');
+  }
+  await page.locator('#stop').click({ timeout: 10000 });
+  await matching(page, '#status', /Peer stopped|Operation failed:/, 20000);
+  assert.match(await status(page), /^Peer stopped/);
+  assert.doesNotMatch(await status(page), /warning/i);
+}
+
+await runContract(async () => {
+  server = await serve();
   browser = await chromium.launch({ executablePath: process.env.CHROME_BINARY || undefined });
   // Independent origin storage, sockets and native WASM state; not two tabs
   // sharing the same browser profile. No cross-context application channel.
@@ -103,18 +117,9 @@ try {
   const updated = await retrieve(reader, 1);
   assert(updated.sequence > original.sequence);
   console.log('PASS: independent reader retrieved updated revision');
-} finally {
-  for (const page of [reader, publisher]) {
-    if (!page) continue;
-    try {
-      if (!(await page.locator('#stop').isDisabled())) {
-        await page.locator('#stop').click();
-        await matching(page, '#status', /Peer stopped|Operation failed:/, 30000);
-      }
-    } catch {
-      // Browser teardown is the fallback if core shutdown cannot complete.
-    }
-  }
-  await browser?.close();
-  await server.close();
-}
+}, [
+  ['Stopping reader peer', () => stopPeer(reader)],
+  ['Stopping publisher peer', () => stopPeer(publisher)],
+  ['Closing browser', () => browser?.close()],
+  ['Closing HTTP server', () => server?.close()],
+]);

@@ -11,3 +11,10 @@
 - Added an opt-in two-peer live DHT publication, retrieval and native watch example, plus isolated browser-context integration contract.
 - Added the locked WASM Rust dependency licensing inventory, license and source evidence, reproducible collector, and checksum/packaging verification tests. Added SDK build provenance and size reporting; kept publication disabled pending final compliance review.
 - Rebuilt the locked upstream SDK from source and applied the official Binaryen 134 release optimization pass; the WASM decreased by 39.7% raw and 18.0% gzip versus the same-build unoptimized output. Preserved all generated JavaScript and declaration files and default SDK features.
+
+### Test infrastructure hardening (unreleased)
+
+- Close browser before the static HTTP server; explicitly close active HTTP connections.
+- Bound contract execution and each cleanup step, report cleanup errors and interruption exit codes, and log cleanup progress.
+- Add four regression tests for shutdown and timeout behavior; bound npm packaging subprocesses.
+- Preserve the optimized upstream SDK and licensing evidence unchanged.

@@ -38,7 +38,8 @@
     "tools/package-contract.mjs",
     "tools/network-contract.mjs",
     "tools/sdk-build-info.mjs",
-    "tools/rust-license-review.py"
+    "tools/rust-license-review.py",
+    "tools/test-lifecycle.mjs"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"

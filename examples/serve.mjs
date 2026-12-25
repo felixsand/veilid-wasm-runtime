@@ -8,7 +8,12 @@ import { prepare } from './prepare.mjs';
 
 export async function serve(port = 0) {
   const dir = await mkdtemp(join(tmpdir(), 'veilid-example-'));
-  await prepare(dir);
+  try {
+    await prepare(dir);
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
   const server = createServer(async (req, res) => {
     try {
       const name = req.url === '/' ? 'index.html' : decodeURIComponent(req.url.slice(1));
@@ -28,15 +33,31 @@ export async function serve(port = 0) {
       res.end('Not found');
     }
   });
-  await new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(port, '127.0.0.1', resolve);
-  });
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', resolve);
+    });
+  } catch (error) {
+    await rm(dir, { recursive: true, force: true });
+    throw error;
+  }
+  let closing;
   return {
     url: 'http://127.0.0.1:' + server.address().port,
-    async close() {
-      await new Promise((resolve) => server.close(resolve));
-      await rm(dir, { recursive: true, force: true });
+    close() {
+      // Stop accepting connections before destroying existing HTTP sockets.
+      // The example serves static files only; no request needs draining.
+      return (closing ??= (async () => {
+        try {
+          await new Promise((resolve, reject) => {
+            server.close((error) => (error ? reject(error) : resolve()));
+            server.closeAllConnections();
+          });
+        } finally {
+          await rm(dir, { recursive: true, force: true });
+        }
+      })());
     },
   };
 }

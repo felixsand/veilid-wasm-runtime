@@ -17,6 +17,7 @@ try {
     execFileSync('npm', ['pack', '--json', '--pack-destination', temp], {
       cwd: root,
       encoding: 'utf8',
+      timeout: 60000,
     }),
   );
 
@@ -53,6 +54,7 @@ try {
     'third_party/rust-licenses/source/indent-0.1.1.crate',
     'docs/rust-licensing.md',
     'tools/rust-license-review.py',
+    'tools/test-lifecycle.mjs',
   ]) {
     assert(paths.has(name), name);
   }
@@ -77,13 +79,14 @@ try {
       '--no-fund',
       join(temp, packed.filename),
     ],
-    { cwd: temp, stdio: 'pipe' },
+    { cwd: temp, stdio: 'pipe', timeout: 60000 },
   );
   await cp(new URL('../examples/', import.meta.url), join(temp, 'examples'), { recursive: true });
   assert.match(
     execFileSync(process.execPath, ['examples/watch-registry.mjs'], {
       cwd: temp,
       encoding: 'utf8',
+      timeout: 60000,
     }),
     /^PASS:/,
   );

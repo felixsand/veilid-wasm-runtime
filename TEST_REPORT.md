@@ -78,3 +78,7 @@ Baseline: supplied MPL-2.0 source archive; public GitHub view displayed only REA
 - A live public-network test of this **optimized** artifact was not performed. The prior successful Mac network result covers the old unoptimized artifact only. Maintainer should rerun `npm run test:network` with the optimized SDK before release.
 
 No npm publication or GitHub push. The package remains private for final legal/compliance and deployment review.
+
+## Test infrastructure hardening
+
+The prior optimized-build reports remain historical evidence. This revision changes test tooling and the static example server only. On Node 22.16.0 / npm 10.9.2 (outside the supported engine range), all 40 standalone tests and the independent npm tarball contract passed. The four added tests cover bounded operations, continued cleanup after errors/timeouts, active HTTP socket closure and idempotence, and child-process failure/SIGINT exit status. Syntax checks passed for both browser contracts. Dependency installation was blocked by registry DNS resolution, so Prettier, Playwright, npm audit and supported Node 24/26 verification were not rerun. Run `npm ci`, `npm run format`, `npm run verify`, and `npm run test:network` locally. The previous intermittent hang was not reproduced; the changes address plausible cleanup failure modes. A timeout does not cancel native work; browser teardown and a process watchdog are fallbacks, not guarantees of native shutdown. Live network tests remain opt-in.

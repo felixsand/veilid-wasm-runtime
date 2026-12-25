@@ -3,24 +3,27 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { serve } from '../examples/serve.mjs';
-const browser = await chromium.launch({
-  executablePath: process.env.CHROME_BINARY || undefined,
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files'],
-});
-try {
-  const page = await browser.newPage();
-  await page.context().setOffline(true);
-  await page.goto(new URL('../tests/browser.html', import.meta.url).href);
-  await page.waitForFunction(
-    () => document.querySelector('#result').textContent !== 'running',
-    {},
-    { timeout: 30000 },
-  );
-  const result = await page.locator('#result').textContent();
-  assert.match(result, /^PASS:/);
-  console.log(result);
-  const server = await serve();
-  try {
+import { runContract } from './test-lifecycle.mjs';
+let browser;
+let server;
+await runContract(
+  async () => {
+    browser = await chromium.launch({
+      executablePath: process.env.CHROME_BINARY || undefined,
+      args: ['--no-sandbox', '--disable-dev-shm-usage', '--allow-file-access-from-files'],
+    });
+    const page = await browser.newPage();
+    await page.context().setOffline(true);
+    await page.goto(new URL('../tests/browser.html', import.meta.url).href);
+    await page.waitForFunction(
+      () => document.querySelector('#result').textContent !== 'running',
+      {},
+      { timeout: 30000 },
+    );
+    const result = await page.locator('#result').textContent();
+    assert.match(result, /^PASS:/);
+    console.log(result);
+    server = await serve();
     const example = await browser.newPage();
     await example.route('**/*', (route) =>
       route
@@ -61,9 +64,10 @@ try {
     assert.equal(await network.locator('#status').textContent(), 'Not connected.');
     assert.deepEqual(errors, []);
     console.log('PASS: live network example loads without connecting');
-  } finally {
-    await server.close();
-  }
-} finally {
-  await browser.close();
-}
+  },
+  [
+    ['Closing browser', () => browser?.close()],
+    ['Closing HTTP server', () => server?.close()],
+  ],
+  { timeout: 180000 },
+);
