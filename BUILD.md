@@ -4,13 +4,25 @@
 
 Use Node 24 or 26 (`.nvmrc`), npm ci, and npm run verify. Runtime source is native browser ES modules; no Rust or transpiler is required in a normal checkout. The package exports runtime ES modules and a Node-only static asset helper.
 
-The default SDK loader imports the checked-in WASM glue while fetching the WASM response concurrently. A bundler must preserve the asynchronous import boundary, or the host can use the provided static assets emitter. The emitter callback has signature `emit(key, filename, bytes): Promise<string>` and must return the final relative URL. Emit the result in one assets directory. Hash final bytes, serve JavaScript and WASM with correct MIME types; do not rewrite WASM ABI keys, and keep old immutable assets available.
+For browser asset packaging, MIME types and bundler integration, see [Deployment](docs/deployment.md).
 
 ## Optional upstream SDK reproduction
 
 The current SDK was freshly rebuilt from the unchanged, pinned archive on Linux x86_64 using Rust 1.95.0, wasm-bindgen-cli 0.2.121 and the official Binaryen `version_134.a` release (CLI reports version 134). It uses the official upstream `release --locked` pipeline, including `--converge --low-memory-unused --flatten --rereloop -Oz`. The Binaryen download checksum was checked. The raw WASM is 6,730,243 bytes and the level-6 gzip measurement is 2,462,678 bytes; see `third_party/sdk-build.json` for the exact hashes, pre-optimization baseline and toolchain provenance.
 
-See THIRD_PARTY_NOTICES.md. With Rust 1.95.0, wasm32 target and wasm-bindgen-cli 0.2.121 and Binaryen 134, run `npm run build:sdk`. Run this from the full source repository, which retains the exact archive, source materials and build/review tooling. The npm package retains SDK license, declarations, SHA-256 manifest, binary build information and consolidated notices. The default rebuild runs the upstream wasm-opt pass. To reproduce the original bundled build configuration (which skipped it), run `npm run build:sdk -- --no-wasm-opt`; Binaryen is not required in that mode. Exact cross-platform binary reproducibility is not established. The script checks tool versions and the WASM target, validates generated version/features, records raw and gzip sizes and hashes in `third_party/sdk-build.json`, and keeps a rollback copy of the old SDK under the ignored `build/` directory. A rebuild may take several minutes or longer. Run all tests and inspect the resulting package before accepting hashes or changing version. Do not copy application code or branding into this repository.
+From the full source checkout, install the pinned toolchain and run:
+
+```sh
+rustup toolchain install 1.95.0
+rustup target add wasm32-unknown-unknown --toolchain 1.95.0
+cargo +1.95.0 install wasm-bindgen-cli --version 0.2.121 --locked
+# Install Binaryen 134 and put wasm-opt on PATH.
+npm run build:sdk
+```
+
+The build verifies the pinned archive, toolchain, SDK version and features before replacing the vendor files. It records sizes and hashes in `third_party/sdk-build.json` and keeps a rollback copy in the ignored `build/` directory. Run `npm run verify` and `npm run test:network` after rebuilding.
+
+The default build includes upstream optimization. To reproduce the earlier unoptimized configuration, use `npm run build:sdk -- --no-wasm-opt` (Binaryen is not required). Exact cross-platform binary reproducibility has not been established.
 
 ## Rust/WASM dependency review
 

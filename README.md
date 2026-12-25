@@ -2,7 +2,7 @@
 
 An independent, framework-free browser runtime for Veilid WASM 0.6.0. It loads the upstream SDK, manages the native core and routing readiness, provides typed DHT record operations and watch-registration coordination, and packages browser assets. It does not impose an application protocol, account system, encryption scheme, backend or UI.
 
-**Version 0.1.0 is a prerelease candidate.** The npm package remains marked private until the maintainer authorizes release. The examples below work with a locally packed tarball. The library uses native ES modules and has no declared production npm dependencies.
+The library uses native ES modules and has no production npm dependencies. Version 0.1.0 is not yet published; the examples work with a locally packed tarball.
 
 Veilid is upstream beta software. This project focuses on browser integration, lifecycle management and reproducible SDK packaging, not independent upstream security certification. See [SECURITY.md](SECURITY.md) for the scope, known upstream findings and reporting guidance.
 
@@ -104,7 +104,7 @@ npm run verify
 npm pack --dry-run
 ```
 
-The verify pipeline includes formatting, unit tests, packaged-consumer checks, offline browser contracts and npm audit. These checks also validate the Rust license evidence and build provenance; they do not establish live-network delivery, browser compatibility across all devices, or complete dependency security. Run the opt-in `npm run test:network` after rebuilding the SDK. These development commands run from the full source checkout, not the slim npm install. See [BUILD.md](BUILD.md) and the [maintainer contribution guide](https://github.com/felixsand/veilid-wasm-runtime/blob/v0.1.0/CONTRIBUTING.md).
+Run these commands from the full source checkout. Verification covers formatting, unit tests, the installed npm package, offline Chromium integration, SDK integrity, license evidence and npm audit. For live DHT integration, run `npm run test:network` separately. See the [test report](https://github.com/felixsand/veilid-wasm-runtime/blob/main/TEST_REPORT.md) and [build instructions](BUILD.md).
 
 ## License and attribution
 

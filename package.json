@@ -28,7 +28,6 @@
     "BUILD.md",
     "SECURITY.md",
     "CHANGELOG.md",
-    "RELEASE_NOTES.md",
     "docs/api-reference.md",
     "docs/architecture.md",
     "docs/configuration.md",
@@ -89,7 +88,6 @@
   ],
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
-    "access": "public",
-    "provenance": true
+    "access": "public"
   }
 }

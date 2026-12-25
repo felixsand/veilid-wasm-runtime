@@ -50,7 +50,7 @@ try {
     'THIRD_PARTY_NOTICES.md',
     'THIRD_PARTY_LICENSES.txt',
     'SECURITY.md',
-    'RELEASE_NOTES.md',
+    'CHANGELOG.md',
     'docs/rust-licensing.md',
   ]) {
     assert(paths.has(name), name);
@@ -68,7 +68,7 @@ try {
     if (path.startsWith('third_party/')) assert(allowedEvidence.has(path), path);
     if (path.startsWith('tools/'))
       assert(/^tools\/static-assets\.(?:mjs|d\.mts)$/.test(path), path);
-    assert(!['release-approval.json', 'TEST_REPORT.md', 'docs/releasing.md'].includes(path), path);
+    assert(!['TEST_REPORT.md', 'CONTRIBUTING.md'].includes(path), path);
   }
   await writeFile(join(temp, 'package.json'), '{"private":true,"type":"module"}');
   execFileSync(
