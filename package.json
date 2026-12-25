@@ -1,0 +1,59 @@
+{
+  "name": "@celemiab/veilid-wasm-runtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser Veilid WASM lifecycle, DHT record services and immutable asset packaging",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./static-assets": {
+      "types": "./tools/static-assets.d.mts",
+      "import": "./tools/static-assets.mjs"
+    },
+    "./package.json": "./package.json",
+    "./vendor/*": "./vendor/*"
+  },
+  "files": [
+    "src",
+    "vendor",
+    "third_party",
+    "tools/build_veilid_upstream.sh",
+    "tools/static-assets.mjs",
+    "tests",
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    "BUILD.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "CHANGELOG.md",
+    "tools/browser-contract.mjs",
+    "tools/static-assets.d.mts",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": "^24.0.0 || ^26.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "audit": "npm audit --audit-level=low",
+    "verify": "npm run format:check && npm test && npm run test:browser && npm run audit",
+    "build:sdk": "bash tools/build_veilid_upstream.sh",
+    "deps:outdated": "npm outdated",
+    "test:browser": "node tools/browser-contract.mjs",
+    "format": "prettier --write src tests tools/*.mjs",
+    "format:check": "prettier --check src tests tools/*.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/celemiab/veilid-wasm-runtime.git"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "prettier": "3.10.3"
+  },
+  "types": "./src/index.d.ts",
+  "license": "MPL-2.0"
+}

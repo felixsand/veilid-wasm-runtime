@@ -1,0 +1,34 @@
+<!doctype html><!-- SPDX-License-Identifier: MPL-2.0 --><meta charset="utf-8" />
+<pre id="result">running</pre>
+<script type="module">
+  import { VeilidNode, DhtAdapter, SDK_VERSION, makeConfig } from '../src/index.js';
+  import * as sdk from '../vendor/veilid_wasm.js';
+  const out = document.querySelector('#result');
+  try {
+    await sdk.default();
+    const codec = {
+      encode: async (_k, _r, _s, v) => new TextEncoder().encode(JSON.stringify(v)),
+      decode: async (_k, _r, _s, v) => JSON.parse(new TextDecoder().decode(v)),
+    };
+    const node = new VeilidNode({
+      loadSdk: async () => sdk,
+      loadConfig: async () => ({ programName: 'runtime_contract', maxConnections: 64 }),
+      adapterFactory: (sdk, ctx) => new DhtAdapter(sdk, ctx, codec),
+    });
+    await node.ensureCore('test', 'standalone');
+    if (node.client.versionString() !== SDK_VERSION) throw Error('Unexpected SDK');
+    const a = node.dht,
+      writer = a.generate(),
+      record = await a.ensure({ DFLT: { oCnt: 1 } }, writer);
+    if (!(await a.queueOwned(record.key, null, { value: 'synthetic' })))
+      throw Error('Queue failed');
+    if ((await a.read(record.key, 0, null, false)).value.value !== 'synthetic')
+      throw Error('Local read failed');
+    if (a.delivery.owner.last !== 'queued') throw Error('Offline write was not queued');
+    await a.closeAll();
+    await node.stopCore();
+    out.textContent = 'PASS: standalone real offline WASM runtime';
+  } catch (e) {
+    out.textContent = 'FAIL: ' + (e?.stack ?? e);
+  }
+</script>

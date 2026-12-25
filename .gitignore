@@ -1,0 +1,8 @@
+node_modules/
+build/
+*.tgz
+coverage/
+test-results/
+playwright-report/
+verification/
+.DS_Store

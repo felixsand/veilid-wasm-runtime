@@ -1,0 +1,10 @@
+node_modules/
+vendor/
+deploy/
+verification/
+third_party/
+**/*.svg
+**/*.png
+**/*.jpg
+**/*.ttf
+**/OFL.txt
