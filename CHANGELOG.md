@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Configurable DHT operation scheduling: bounded cross-record concurrency, priority with fairness, opt-in overlapping cache reads during network read/watch.
+- Managed reactive record observation and an advanced composition helper; bounded recovery, monotonic accepted sequences, callback validation and automatic teardown.
+- Optional browser wake handling and aggregate diagnostics; no secrets or arbitrary diagnostic labels.
+- Preserve 0.2.x API and default per-record FIFO behavior; unchanged upstream WASM and zero production dependencies.
+- Added deterministic race/lifecycle tests, real offline browser observation and installed-package checks.
+
 ## 0.2.0
 
 - Managed client, explicit session ownership, typed record handles, safe local write evidence, subscriptions and private-route messaging.

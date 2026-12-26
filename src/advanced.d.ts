@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 export {
   DhtAdapter,
+  OperationScheduler,
+  observeRecord,
+  watchBrowserLifecycle,
   VeilidNode,
   WatchRegistry,
   createSdkLoader,
@@ -30,4 +33,14 @@ export type {
   ReleaseLease,
   Progress,
   WatchStatus,
+  OperationPriority,
+  SchedulerOptions,
+  OperationOptions,
+  OperationDiagnostics,
+  BrowserWake,
+  RuntimeDiagnostics,
+  ObservationOptions,
+  ObservationSource,
+  ObservedValue,
+  RecordObservation,
 } from './index.js';

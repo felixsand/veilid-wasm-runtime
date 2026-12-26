@@ -97,7 +97,7 @@ export class VeilidNode {
   refreshAttachment() {
     if (this.attachmentRefresh) return this.attachmentRefresh;
     const epoch = this.coreEpoch;
-    if (!this.client || !this.ctx) return Promise.resolve();
+    if (!this.client || !this.ctx || this.state !== 'running') return Promise.resolve();
     this.attachmentRefresh = (async () => {
       const event = (await this.client.getState()).attachment;
       if (epoch === this.coreEpoch) this.onUpdate({ ...event, kind: 'Attachment' });
@@ -105,6 +105,67 @@ export class VeilidNode {
       this.attachmentRefresh = null;
     });
     return this.attachmentRefresh;
+  }
+  /** Aggregate diagnostics only: avoid arbitrary timing labels, errors or identifiers. */
+  getDiagnostics() {
+    const labels = [
+      'browser lease',
+      'SDK available',
+      'config fetch',
+      'platform initialize',
+      'core startup',
+      'attach request',
+      'routing readiness',
+      'SDK JavaScript import',
+      'WASM response headers',
+      'WASM streaming initialize',
+      'WASM resource transfer',
+    ];
+    const timings = {};
+    for (const label of labels) {
+      const t = this.timings[label];
+      if (t)
+        timings[label] = {
+          count: t.n,
+          lastMs: t.last,
+          maxMs: t.max,
+          meanMs: Math.round(t.sum / t.n),
+        };
+    }
+    const a = this.lastAttachment;
+    const counts = {};
+    for (const k of [
+      'attempts',
+      'confirmed',
+      'queued',
+      'conflicts',
+      'failures',
+      'rootRecoveryAttempts',
+      'rootRecoveryConfirmed',
+      'rootQueued',
+      'rootFlushes',
+      'rootFlushTimeouts',
+      'rootReplays',
+      'rootReplayConfirmed',
+      'rootReplayDeferred',
+    ]) {
+      const value = this.dht?.stats?.[k];
+      if (Number.isFinite(value)) counts[k] = value;
+    }
+    return {
+      sdkVersion: SDK_VERSION,
+      state: this.state,
+      publicInternetReady:
+        typeof a?.publicInternetReady === 'boolean' ? a.publicInternetReady : null,
+      livePeerCount: Number.isFinite(a?.livePeerCount) ? a.livePeerCount : null,
+      reliablePeerCount: Number.isFinite(a?.reliablePeerCount) ? a.reliablePeerCount : null,
+      leaseHeld: !!this.leaseRelease,
+      shutdownFailed: !!this.coreStopFailed,
+      maxConnections: Number.isFinite(this.flowLimit) ? this.flowLimit : null,
+      timings,
+      operations: this.dht?.getDiagnostics?.() ?? null,
+      writes: counts,
+    };
   }
   /** Accumulate rounded timing statistics in milliseconds. */
   recordTiming(name, ms) {
@@ -345,6 +406,7 @@ export class VeilidNode {
     try {
       if (this.client && owners.get(this.client) === this) {
         await this.secretTail?.catch(() => {});
+        await this.attachmentRefresh?.catch(() => {});
         if (typeof this.dht?.retire === 'function') await this.dht.retire();
         if (!this.client.isShutdown()) await this.client.shutdownCore();
       }

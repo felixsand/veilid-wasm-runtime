@@ -65,14 +65,85 @@ export interface RecordDescriptor {
   created?: boolean;
   defaultWriter?: string | null;
 }
+/** Scheduling priority across eligible record queues; never jumps a same-record barrier. */
+export type OperationPriority = 'foreground' | 'normal' | 'background';
+export interface SchedulerOptions {
+  /** Default Infinity preserves 0.2.0 cross-record concurrency. */
+  maxConcurrent?: number;
+  /** Serve the oldest eligible operation after this many priority overtakes (default 4). */
+  foregroundBurst?: number;
+  /** Opt-in: overlap one local read with a running network read/watch on the same record.
+   * Never overlaps mutation or lifecycle operations. Validate on your deployment. */
+  parallelLocalReads?: boolean;
+}
+export interface OperationOptions {
+  priority?: OperationPriority;
+  /** Only mark truly read-only native cache/read/watch operations as local/network. */
+  kind?: 'exclusive' | 'network' | 'local';
+}
+export interface OperationDiagnostics {
+  queued: number;
+  active: number;
+  completed: number;
+  failed: number;
+  peak: number;
+}
+export class OperationScheduler {
+  constructor(options?: SchedulerOptions);
+  /** Keys define FIFO groups. DhtAdapter normalizes full capabilities to bare keys. */
+  schedule<T>(key: string, operation: () => T | Promise<T>, options?: OperationOptions): Promise<T>;
+  drain(): Promise<void>;
+  snapshot(): OperationDiagnostics;
+}
+export interface BrowserWake {
+  reasons: ('visible' | 'pageshow' | 'online')[];
+}
+/** Subscribe to coalesced wake hints without restarting the SDK; returns idempotent cleanup. */
+export function watchBrowserLifecycle(
+  onWake: (event: BrowserWake) => void | Promise<void>,
+  options?: { window?: Window; document?: Document; debounceMs?: number },
+): () => void;
+export interface RuntimeDiagnostics {
+  sdkVersion: typeof SDK_VERSION;
+  state: ClientState;
+  publicInternetReady: boolean | null;
+  livePeerCount: number | null;
+  reliablePeerCount: number | null;
+  leaseHeld: boolean;
+  shutdownFailed: boolean;
+  maxConnections: number | null;
+  timings: Record<string, { count: number; lastMs: number; maxMs: number; meanMs: number }>;
+  operations: OperationDiagnostics | null;
+  /** SDK-local write counters; not remote delivery counts. */
+  writes: Record<string, number>;
+}
+export interface ManagedDiagnostics extends RuntimeDiagnostics {
+  managed: {
+    records: number;
+    operations: number;
+    observations: number;
+    watches: { records: number; listeners: number };
+  };
+}
 /** Typed DHT operations using caller-owned codecs and an initialized routing context. */
 export class DhtAdapter<V = unknown, K = unknown> {
   constructor(
     sdk: Sdk,
     ctx: VeilidRoutingContext,
-    options: RecordCodec<V, K> & { rootObservationMs?: number; newRootFlushMs?: number },
+    options: RecordCodec<V, K> & {
+      rootObservationMs?: number;
+      newRootFlushMs?: number;
+      scheduler?: SchedulerOptions;
+    },
   );
   readonly ctx: VeilidRoutingContext;
+  getDiagnostics(): OperationDiagnostics;
+  /** Advanced operation boundary: only use local/network kinds for safe read-only/watch work. */
+  recordOperation<T>(
+    key: string,
+    operation: () => T | Promise<T>,
+    options?: OperationOptions,
+  ): Promise<T>;
   readonly stats: Record<string, number>;
   readonly delivery: Record<
     string,
@@ -100,15 +171,26 @@ export class DhtAdapter<V = unknown, K = unknown> {
     subkey: number,
     crypt: K,
     force?: boolean,
+    options?: { priority?: OperationPriority },
   ): Promise<{ value: V; seq: number; writer: string } | null>;
   /** Confirm an online single-writer update using SDK-local sequence and value evidence. */
-  write(key: string, subkey: number, crypt: K, value: V): Promise<void>;
+  write(
+    key: string,
+    subkey: number,
+    crypt: K,
+    value: V,
+    options?: { priority?: OperationPriority },
+  ): Promise<void>;
   /** Publish subkey zero, recovering an exact queued candidate when possible. */
   publishCandidate(
     key: string,
     crypt: K,
     value: V,
-    options?: { onStep?: (step: string, cap?: number) => void; waitMs?: number | (() => number) },
+    options?: {
+      onStep?: (step: string, cap?: number) => void;
+      waitMs?: number | (() => number);
+      priority?: OperationPriority;
+    },
   ): Promise<'recovered' | 'online'>;
   /** Compatibility wrapper around publishCandidate with recovery and step callbacks. */
   publishRoot(
@@ -118,9 +200,16 @@ export class DhtAdapter<V = unknown, K = unknown> {
     onRecovery?: (...args: unknown[]) => void,
     waitMs?: number,
     step?: (step: string, cap?: number) => void,
+    options?: { priority?: OperationPriority },
   ): Promise<'recovered' | 'online'>;
   /** Hand off subkey zero to the SDK with offline queueing allowed; not a remote receipt. */
-  queueOwned(key: string, crypt: K, value: V, kind?: string): Promise<boolean>;
+  queueOwned(
+    key: string,
+    crypt: K,
+    value: V,
+    kind?: string,
+    options?: { priority?: OperationPriority },
+  ): Promise<boolean>;
   /** Write an acknowledgement-gated shared slot; return false when busy or conflicting. */
   sendMailbox(
     key: string,
@@ -130,6 +219,7 @@ export class DhtAdapter<V = unknown, K = unknown> {
     ackSeq?: number,
     writer?: string | null,
     detail?: false,
+    options?: { priority?: OperationPriority },
   ): Promise<boolean>;
   sendMailbox(
     key: string,
@@ -139,6 +229,7 @@ export class DhtAdapter<V = unknown, K = unknown> {
     ackSeq?: number,
     writer?: string | null,
     detail?: boolean,
+    options?: { priority?: OperationPriority },
   ): Promise<boolean | { delivery: Delivery }>;
   /** Inspect local subkey zero for a matching serialized logical value and queue state. */
   rootPublicationLocal(
@@ -147,14 +238,24 @@ export class DhtAdapter<V = unknown, K = unknown> {
     raw: string,
   ): Promise<{ seq: number | null; pending: boolean; matched: boolean; bytes?: Uint8Array }>;
   /** Register a native watch for an inclusive subkey range. */
-  watch(key: string, first: number, last?: number): Promise<boolean>;
+  watch(
+    key: string,
+    first: number,
+    last?: number,
+    options?: { priority?: OperationPriority },
+  ): Promise<boolean>;
   /** Read the SDK-local sequence number for a subkey. */
-  localSequence(key: string, subkey: number): Promise<number | null | undefined>;
+  localSequence(
+    key: string,
+    subkey: number,
+    options?: { priority?: OperationPriority },
+  ): Promise<number | null | undefined>;
   /** Report integer sequences for subkeys 1 through capacity. */
   inspectSlots(
     key: string,
     capacity: number,
     local?: boolean,
+    options?: { priority?: OperationPriority },
   ): Promise<{ slot: number; seq: number }[]>;
   /** Delete local record state only; capability must never have been exposed. */
   discardUnpublished(key: string): Promise<void>;
@@ -235,6 +336,8 @@ export class VeilidNode<A = unknown> {
   init(role: string, namespace: string, progress?: Progress): Promise<void>;
   /** Refresh the current attachment snapshot, coalescing concurrent requests. */
   refreshAttachment(): Promise<void>;
+  /** Secret-free aggregate runtime snapshot. */
+  getDiagnostics(): RuntimeDiagnostics;
   /** Shut down core and release lease; retain lease if native shutdown fails. */
   stopCore(): Promise<void>;
   /** Handle SDK events; overriding ValueChange requires explicit wrapper ownership. */
@@ -313,6 +416,9 @@ export interface ClientOptions<V, K> {
   codec?: RecordCodec<V, K>;
   lease?: 'required' | 'best-effort' | 'none';
   config?: Configuration;
+  scheduler?: SchedulerOptions;
+  /** Enable wake hints, attachment refresh and watch reconciliation (default false). */
+  browserLifecycle?: boolean;
   attachTimeout?: number;
   loadSdk?: () => Promise<Sdk>;
 }
@@ -325,6 +431,7 @@ export interface StartOptions extends ReadyOptions {
 }
 export interface WriteOptions {
   allowOffline?: boolean;
+  priority?: OperationPriority;
   /** Only local evidence is available. Network confirmation is deliberately unsupported. */
   confirmation?: 'local';
   /** Optional SDK flush wait after exact queued installation, not an overall operation deadline. */
@@ -380,6 +487,48 @@ export interface Subscription {
   readonly requested: boolean;
   close(): Promise<void>;
 }
+export interface ObservedValue<V> {
+  subkey: number;
+  sequence: number;
+  writer: string;
+  value: V;
+  /** Network means a forced read request, not proof of remote freshness. */
+  source: 'watch' | 'local' | 'network';
+}
+export interface ObservationOptions<V> {
+  subkeys?: SubkeyRanges;
+  onChange: (update: ObservedValue<V>) => void | Promise<void>;
+  onError?: (error: unknown) => void | Promise<void>;
+  /** Application-specific writer/payload validation; must not invoke close or await own observer. */
+  accept?: (update: ObservedValue<V>) => boolean | Promise<boolean>;
+  /** Enable periodic reads and hinted recovery (default true). */
+  recovery?: boolean;
+  localIntervalMs?: number;
+  networkIntervalMs?: number;
+  batchSize?: number;
+}
+export interface RecordObservation {
+  /** Initial bounded forced-read pass settled (not a remote readiness or delivery guarantee). */
+  readonly ready: Promise<void>;
+  /** Coalesce a bounded forced-read pass with one already in flight. */
+  refresh(): Promise<void>;
+  /** Stop timers/listener delivery and drain accepted native operations. */
+  close(): Promise<void>;
+}
+export interface ObservationSource<V> {
+  get(
+    subkey: number,
+    options: { force: boolean; priority: OperationPriority },
+  ): Promise<{ value: V; seq: number; writer: string } | null>;
+  subscribe(ranges: SubkeyRanges, listener: (event: WatchChange) => void): Promise<Subscription>;
+  decode?(subkey: number, data: Uint8Array): V | Promise<V>;
+}
+/** Advanced composition helper; caller must close it before releasing its source. */
+export function observeRecord<V>(
+  source: ObservationSource<V>,
+  options: ObservationOptions<V>,
+): RecordObservation;
+
 export interface ReadableRecord<V> {
   readonly key: string;
   readonly owner: string;
@@ -389,15 +538,20 @@ export interface ReadableRecord<V> {
   /** Force asks the SDK to refresh; a cached result can still be returned. */
   get(
     subkey?: number,
-    options?: { force?: boolean },
+    options?: { force?: boolean; priority?: OperationPriority },
   ): Promise<{ value: V; seq: number; writer: string } | null>;
-  inspect(ranges?: SubkeyRanges, scope?: DHTReportScope): Promise<DHTRecordReport>;
+  inspect(
+    ranges?: SubkeyRanges,
+    scope?: DHTReportScope,
+    options?: { priority?: OperationPriority },
+  ): Promise<DHTRecordReport>;
   /** Queue drain only, never a remote receipt. */
   flush(timeoutMs?: number): Promise<boolean>;
   subscribe(
     ranges: SubkeyRanges,
     listener: (event: WatchChange) => void | Promise<void>,
   ): Promise<Subscription>;
+  observe(options: ObservationOptions<V>): RecordObservation;
   close(): Promise<void>;
   /** Delete local storage and discard pending writes; never deletes remote copies. */
   deleteLocal(options: { discardPending: true }): Promise<void>;
@@ -434,6 +588,7 @@ export interface RemoteRoute {
 }
 export interface ManagedClient<V, K> {
   readonly state: ClientState;
+  getDiagnostics(): ManagedDiagnostics;
   /** Borrowed advanced escape hatch; do not free or start/stop independently. */
   readonly sdk: Sdk | undefined;
   readonly routingContext: VeilidRoutingContext | null | undefined;

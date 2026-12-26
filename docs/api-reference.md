@@ -100,3 +100,7 @@ See [record semantics](records.md) for delivery limitations. The adapter does no
 | packageVeilidAssets({emit,source?}) | Emit SDK and first-party runtime graph; callback receives logical key, suggested filename, bytes/string and returns relative URL; resolves {wasm,sdk,runtime}. source defaults packageRoot. |
 
 Entries under `/vendor/*` expose upstream SDK assets, not a second first-party API. `/package.json` exposes metadata.
+
+## Additive 0.3.0 APIs
+
+See [observation and scheduling](observation.md) for the full options and semantic contract. The root and advanced entry points export `OperationScheduler`, `observeRecord` and `watchBrowserLifecycle`. Managed records provide `observe`; managed clients and VeilidNode provide `getDiagnostics`.

@@ -18,3 +18,6 @@ export {
   textOf,
   transient,
 } from './utils.js';
+export { OperationScheduler } from './scheduler.js';
+export { observeRecord } from './observation.js';
+export { watchBrowserLifecycle } from './browser-lifecycle.js';

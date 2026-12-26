@@ -1,4 +1,4 @@
-# Managed browser API (0.2.0)
+# Managed browser API (0.3.0)
 
 The managed API is the recommended starting point. This package is a convenience layer over Veilid WASM 0.6.0, not a feature-complete replacement for the SDK. It adds safe session ownership, local record handles, byte-oriented messaging and subscriptions. It does not impose an application protocol, identity, authorization, encryption codec, acknowledgement protocol or schema.
 
@@ -136,3 +136,7 @@ Messages and replies are bytes (maximum 32768 bytes). Send completion is not rec
 When subclassing the advanced VeilidNode, releaseForSwitch is a lifecycle hook invoked under the serialized lifecycle queue. Overrides must call the base hook rather than enqueueing stopCore from the hook. Use stopCore for independent shutdown.
 
 The SDK includes additional crypto, table store, network/configuration, routing, inspection and other functionality beyond this managed API. Use the upstream declarations for those. This library intentionally does not wrap every upstream method; it preserves the upstream module and default feature restrictions.
+
+## Reactive observation and scheduling
+
+See [observation and scheduling](observation.md) for the additive `record.observe()`, configurable record scheduling, browser wake handling and `getDiagnostics()` API. Raw subscriptions and write guarantees are unchanged.

@@ -47,7 +47,7 @@ Legacy slash-separated MIT/Apache expressions in Cargo manifests are interpreted
 
 The npm package includes [consolidated notices](../THIRD_PARTY_LICENSES.txt) and the original [Rust standard-library copyright report](../third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html). The generator deduplicates only byte-identical license/notice texts, retaining alternative grants and build-only notices conservatively.
 
-Full evidence is retained in the [matching source repository](https://github.com/felixsand/veilid-wasm-runtime/tree/v0.2.0/third_party/rust-licenses) under `third_party/rust-licenses/`:
+Full evidence is retained in the [matching source repository](https://github.com/felixsand/veilid-wasm-runtime/tree/v0.3.0/third_party/rust-licenses) under `third_party/rust-licenses/`:
 
 - `inventory.csv` / `inventory.json`: package versions, license expressions, proposed elections, source hashes and notice locations.
 - `runtime-tree.txt`, `build-tree.txt`, `compiled-artifacts.json`: target graph and compiler evidence.

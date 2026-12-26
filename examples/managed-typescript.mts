@@ -30,3 +30,33 @@ export async function allocateRoute(client: ManagedClient<Payload, unknown>): Pr
   };
   return client.routes.create(undefined, retry);
 }
+
+/** Typed 0.3.0 observer; close before stopping the managed session. */
+export async function observeExample() {
+  const client = createClient({
+    codec: jsonCodec<Payload>(),
+    scheduler: { maxConcurrent: 4 },
+    browserLifecycle: true,
+  });
+  await client.start({ waitFor: 'attached' });
+  try {
+    const record = await client.records.create();
+    const observer = record.observe({
+      subkeys: [[0, 0]],
+      accept: (update) => update.writer === record.owner && Number.isInteger(update.value.revision),
+      onChange: (update) => {
+        console.log(update.value.revision, update.sequence, update.source);
+      },
+    });
+    try {
+      await observer.ready;
+      await record.set(0, { revision: 1 }, { priority: 'foreground', allowOffline: true });
+      await observer.refresh();
+      return client.getDiagnostics();
+    } finally {
+      await observer.close();
+    }
+  } finally {
+    await client.stop();
+  }
+}

@@ -22,7 +22,7 @@ From the repository root, run:
 npm run example
 ```
 
-Open the printed loopback URL with /managed.html appended for the recommended 0.2.0 example and select **Run example**. The unchanged legacy example remains at the root URL. It initializes the actual SDK, creates a disposable DHT record, queues a JSON value, reads it locally and shuts down. Internet access is not necessary to demonstrate local queuing; no remote delivery is claimed. Only synthetic data is used. A second independent example runs with `npm run example:watch`.
+Open the printed loopback URL with /managed.html appended for the recommended managed example and select **Run example**. The unchanged legacy example remains at the root URL. It initializes the actual SDK, creates a disposable DHT record, queues a JSON value, reads it locally and shuts down. Internet access is not necessary to demonstrate local queuing; no remote delivery is claimed. Only synthetic data is used. A second independent example runs with `npm run example:watch`.
 
 To run the same browser example in a separate consumer project, copy the `examples/` folder there, install the tarball as above, and run `node examples/serve.mjs`. No bundler or extra npm dependency is required.
 
@@ -50,8 +50,36 @@ try {
 
 See the [managed API guide](docs/managed-api.md) for read-only access, subscriptions, write statuses, private routes, messaging and SDK escape hatches. The original 0.1.0 APIs remain supported at the root and through the advanced entry point. The managed API is not a wrapper for every upstream SDK feature. JSON is not application-layer encryption. Keep read capabilities, writer keys and route blobs private.
 
+## New in 0.3.0
+
+Opt in to bounded cross-record scheduling, prioritized operations, reactive DHT observation, browser wake handling and aggregate diagnostics. Existing 0.2.0 applications retain their default per-record FIFO behavior; no new dependencies or SDK changes.
+
+```js
+const client = createClient({
+  codec: jsonCodec(),
+  scheduler: { maxConcurrent: 4 },
+  browserLifecycle: true,
+});
+await client.start();
+try {
+  const record = await client.records.create();
+  const observation = record.observe({
+    accept: update => update.writer === record.owner,
+    onChange: update => console.log(update.sequence, update.source),
+  });
+  await observation.ready;
+  await record.set(0, { message: 'Hello Veilid' }, { priority: 'foreground' });
+  await observation.close();
+} finally {
+  await client.stop();
+}
+```
+
+See [observation and scheduling](docs/observation.md) for precise guarantees, opt-in local-lane concurrency, recovery, diagnostics and teardown. A value observed from a watch or forced read is not proof of remote freshness or application acceptance.
+
 ## Documentation
 
+- [Observation and scheduling](docs/observation.md): reactive records, priorities, browser wake and diagnostics.
 - [Managed API (recommended)](docs/managed-api.md): session lifecycle, records, write guarantees, subscriptions and messaging.
 
 - [Getting started](docs/getting-started.md): complete integration, record creation and cleanup.

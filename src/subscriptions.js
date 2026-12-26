@@ -108,6 +108,18 @@ export class SubscriptionManager {
       } catch {}
     }
   }
+  snapshot() {
+    return {
+      records: [...this.#entries.values()].filter((e) => e.listeners.size).length,
+      listeners: [...this.#entries.values()].reduce((n, e) => n + e.listeners.size, 0),
+    };
+  }
+  reconcile() {
+    if (this.#closed) return Promise.resolve([]);
+    return Promise.allSettled(
+      [...this.#entries.values()].filter((e) => e.listeners.size).map((e) => this.#sync(e)),
+    );
+  }
   async closeRecord(key) {
     const entry = this.#entries.get(key);
     if (!entry) return;
