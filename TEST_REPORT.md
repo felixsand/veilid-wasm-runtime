@@ -1,29 +1,39 @@
-# Test report — 0.2.0
+# Test report — 0.3.0
 
-Verified 25 December 2026 on Linux against the same optimized Veilid 0.6.0 SDK as the published 0.1.0 release.
+Verified 26 December 2026 on Linux.
 
 | Check | Result |
 | --- | --- |
-| Formatting and 63 regression tests — Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 | Pass |
-| Installed npm tarball, root/advanced/SDK imports and served WASM bytes | Pass |
-| Real offline Chromium SDK and legacy/managed DHT examples | Pass |
-| Managed DFLT and SMPL records, read-only reopening, member writes and local deletion | Pass |
-| Private-route retry success, exhaustion, capped backoff, permanent errors and shutdown races | Pass |
-| Strict TypeScript compilation of consumer examples, including route retry options | Pass |
-| SDK checksums, upstream version/features and Rust license evidence | Pass |
+| `npm run verify` — Node 24.24.0, npm 11.21.3 | Pass: all 76 tests, formatting, package, browser and audit |
+| `npm run verify` — Node 26.15.1, npm 11.21.3 | Pass: all 76 tests, formatting, package, browser and audit |
+| Installed npm tarball, entry points and content-addressed WASM graph | Pass |
+| Actual offline Chromium WASM, managed observation, scheduler, diagnostics and teardown | Pass |
+| Strict TypeScript consumer examples | Pass |
+| SDK checksums, upstream features and Rust license evidence | Pass |
 | npm dependency audit | 0 vulnerabilities reported |
-| Legacy and managed live DHT, watch, private-route messaging and request/reply | Pass on maintainer's macOS run before retry hardening; final retry revision requires a live rerun |
 
-## Run the tests
+
+## Reproduce the standard release gate
+
+Use Node.js 24 or 26 and npm:
 
 ```sh
 npm ci
 npx playwright install chromium
 npm run verify
+npm pack --dry-run
+npm pack
+```
+
+On Linux, use `npx playwright install --with-deps chromium` if system dependencies are missing. Verification here used independently installed headless Chromium 158.0.1 via `CHROME_BINARY`. The two live-network checks use independent browser peers; run on a network that permits upstream Veilid transports:
+
+```sh
 npm run test:network
 npm run test:managed-network
 ```
 
-The two live tests are opt-in. The maintainer successfully ran both against real independent peers on macOS with 0.2.0 before the retry change. The first managed run received upstream TryAgain during private-route allocation; a second run passed message delivery, request/reply and clean shutdown. This final revision adds bounded retry handling and ten corresponding regression tests. A Linux live attempt on this revision did not reach public routing within the configured 20-second startup window; cleanup completed. Run both live tests on a network that permits upstream Veilid transports before release.
+Both live tests must pass before publishing. See [live-network.md](docs/live-network.md). Test the opt-in parallel local lane on a representative network/browser before enabling it in production. No remote freshness, delivery or application receipt is inferred from local results.
 
-The vendored SDK, upstream source archive and licensing evidence remain byte-for-byte unchanged; no Rust rebuild, upstream security audit or broad browser portability review was performed. No dependencies were added. Linux tests used the pinned npm development dependencies and separately installed headless Chromium. SDK-local settlement is not a remote receipt.
+## Scope
+
+All 63 prior regression tests are retained, plus 13 new scheduling, observation, wake, diagnostics and managed lifecycle tests. The standard verification suite, npm package contract and browser contract passed on both Node majors. No production dependencies were added. The vendored SDK, upstream source archive and licensing evidence remain unchanged; no Rust rebuild or independent upstream security certification was performed.

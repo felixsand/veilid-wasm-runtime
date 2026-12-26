@@ -7,6 +7,10 @@ Consumer browser → runtime ES modules → vendored upstream SDK (JS/WASM) → 
 - createSdkLoader: one memoized SDK initialization per loader, retry failed initialization.
 - VeilidNode: native core startup, attachment/readiness, leases, timing, teardown.
 - DhtAdapter: typed keys, codecs, DHT operations, in-process record and publication bookkeeping.
+- OperationScheduler: per-bare-record FIFO, optional bounded priority scheduling and local-read overlap; drains before record teardown.
+- observeRecord: watch-derived values, bounded cache and forced-read recovery, sequence deduplication and caller-owned acceptance.
+- watchBrowserLifecycle: opt-in browser wake notifications; managed client reconciles attachment, existing watch intent and observations.
+- getDiagnostics: aggregate, allowlisted runtime and managed lifecycle counters, excludes identifiers and payloads.
 - WatchRegistry: watch intent, registration ownership and bounded retry decisions.
 - browserLease / coordinateBrowserLease: optional same-origin browser coordination.
 - static-assets: Node-only deployment helper; no browser filesystem dependency.

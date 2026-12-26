@@ -9,11 +9,12 @@ import {
   publicError,
   transient,
 } from './utils.js';
+import { OperationScheduler } from './scheduler.js';
 export class DhtAdapter {
   constructor(
     sdk,
     ctx,
-    { encode, decode, rootObservationMs = 300000, newRootFlushMs = 15000 } = {},
+    { encode, decode, rootObservationMs = 300000, newRootFlushMs = 15000, scheduler } = {},
   ) {
     if (typeof encode !== 'function' || typeof decode !== 'function')
       throw Error('A record codec is required.');
@@ -22,7 +23,7 @@ export class DhtAdapter {
     this.client = sdk.veilidClient;
     this.ctx = ctx;
     this.opened = new Map();
-    this.recordOperations = new Map();
+    this.scheduler = new OperationScheduler(scheduler);
     this.creations = new Set();
     this.closing = false;
     this.retired = false;
@@ -167,16 +168,13 @@ export class DhtAdapter {
       p.free();
     }
   }
-  recordOperation(key, operation) {
+  recordOperation(key, operation, options) {
     if (this.closing || this.retired)
       return Promise.reject(Error('DHT adapter is closing or retired.'));
-    key = bareKey(key);
-    const previous = this.recordOperations.get(key) ?? Promise.resolve();
-    const task = previous.catch(() => {}).then(operation);
-    this.recordOperations.set(key, task);
-    return task.finally(() => {
-      if (this.recordOperations.get(key) === task) this.recordOperations.delete(key);
-    });
+    return this.scheduler.schedule(bareKey(key), operation, options);
+  }
+  getDiagnostics() {
+    return this.scheduler.snapshot();
   }
   /** Open a record; optional writer grants write access. Serializes per-key open operations. */
   open(key, writer = null) {
@@ -200,8 +198,11 @@ export class DhtAdapter {
     }
   }
   /** Read/decode a subkey; force defaults to true. Returns null when no value exists. */
-  read(key, subkey, crypt, force = true) {
-    return this.recordOperation(key, () => this._read(key, subkey, crypt, force));
+  read(key, subkey, crypt, force = true, { priority } = {}) {
+    return this.recordOperation(key, () => this._read(key, subkey, crypt, force), {
+      kind: force ? 'network' : 'local',
+      priority,
+    });
   }
   async _read(key, subkey, crypt, force = true) {
     const k = this.typed(key);
@@ -216,8 +217,8 @@ export class DhtAdapter {
     }
   }
   /** Confirm an online single-writer update using SDK-local sequence and value evidence. */
-  write(key, subkey, crypt, value) {
-    return this.recordOperation(key, () => this._write(key, subkey, crypt, value));
+  write(key, subkey, crypt, value, { priority } = {}) {
+    return this.recordOperation(key, () => this._write(key, subkey, crypt, value), { priority });
   }
   async _write(key, subkey, crypt, value) {
     // v0.6.0 may return undefined after an online fanout misses consensus
@@ -462,10 +463,19 @@ export class DhtAdapter {
     }
   }
   /** Compatibility wrapper around publishCandidate with recovery and step callbacks. */
-  async publishRoot(key, crypt, value, onRecovery = () => {}, waitMs = 25000, step = () => {}) {
+  async publishRoot(
+    key,
+    crypt,
+    value,
+    onRecovery = () => {},
+    waitMs = 25000,
+    step = () => {},
+    { priority } = {},
+  ) {
     // Published roots must use the same safe queued replay as new roots.
     // Never force a different signed value after a flush timeout.
     return this.publishCandidate(key, crypt, value, {
+      priority,
       waitMs,
       onStep: (path, cap) => {
         if (path === 'queued confirmation') onRecovery(null, true, false);
@@ -475,7 +485,9 @@ export class DhtAdapter {
   }
   /** Publish subkey zero, recovering an exact queued candidate when possible. */
   publishCandidate(key, crypt, value, options) {
-    return this.recordOperation(key, () => this._publishCandidate(key, crypt, value, options));
+    return this.recordOperation(key, () => this._publishCandidate(key, crypt, value, options), {
+      priority: options?.priority,
+    });
   }
   async _publishCandidate(
     key,
@@ -538,8 +550,11 @@ export class DhtAdapter {
     }
   }
   /** Register a native watch for an inclusive subkey range. */
-  watch(key, first, last = first) {
-    return this.recordOperation(key, () => this._watch(key, first, last));
+  watch(key, first, last = first, { priority } = {}) {
+    return this.recordOperation(key, () => this._watch(key, first, last), {
+      kind: 'network',
+      priority,
+    });
   }
   async _watch(key, first, last = first) {
     const k = this.typed(key);
@@ -550,8 +565,11 @@ export class DhtAdapter {
     }
   }
   /** Read the SDK-local sequence number for a subkey. */
-  localSequence(key, subkey) {
-    return this.recordOperation(key, () => this._localSequence(key, subkey));
+  localSequence(key, subkey, { priority } = {}) {
+    return this.recordOperation(key, () => this._localSequence(key, subkey), {
+      kind: 'local',
+      priority,
+    });
   }
   async _localSequence(key, subkey) {
     const k = this.typed(key);
@@ -562,8 +580,11 @@ export class DhtAdapter {
     }
   }
   /** Report integer sequences for subkeys 1 through capacity. */
-  inspectSlots(key, capacity, local = false) {
-    return this.recordOperation(key, () => this._inspectSlots(key, capacity, local));
+  inspectSlots(key, capacity, local = false, { priority } = {}) {
+    return this.recordOperation(key, () => this._inspectSlots(key, capacity, local), {
+      kind: local ? 'local' : 'network',
+      priority,
+    });
   }
   async _inspectSlots(key, capacity, local = false) {
     const k = this.typed(key);
@@ -618,8 +639,8 @@ export class DhtAdapter {
     }
   }
   /** Hand off subkey zero to the SDK with offline queueing allowed; not a remote receipt. */
-  queueOwned(key, crypt, value, kind = 'owner') {
-    return this.recordOperation(key, () => this._queueOwned(key, crypt, value, kind));
+  queueOwned(key, crypt, value, kind = 'owner', { priority } = {}) {
+    return this.recordOperation(key, () => this._queueOwned(key, crypt, value, kind), { priority });
   }
   async _queueOwned(key, crypt, value, kind = 'owner') {
     const cacheKey = key + ':0',
@@ -650,9 +671,11 @@ export class DhtAdapter {
     }
   }
   /** Write an acknowledgement-gated shared slot; return false when busy or conflicting. */
-  sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
-    return this.recordOperation(key, () =>
-      this._sendMailbox(key, slot, crypt, value, ackSeq, writer, detail),
+  sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false, { priority } = {}) {
+    return this.recordOperation(
+      key,
+      () => this._sendMailbox(key, slot, crypt, value, ackSeq, writer, detail),
+      { priority },
     );
   }
   async _sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
@@ -733,7 +756,7 @@ export class DhtAdapter {
     if (this.closeTask) return this.closeTask;
     this.closing = true;
     this.closeTask = (async () => {
-      await Promise.allSettled([...this.creations, ...this.recordOperations.values()]);
+      await Promise.allSettled([...this.creations, this.scheduler.drain()]);
       await Promise.allSettled([...this.opened.keys()].map((key) => this._closeRecord(key)));
       this.pendingWrites.clear();
       this.queuedRoots.clear();

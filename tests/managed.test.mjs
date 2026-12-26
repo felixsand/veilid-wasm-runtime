@@ -535,3 +535,129 @@ test('stop before the first private-route attempt prevents all native allocation
   assert.equal(attempts, 0);
   assert.equal(f.shutdowns, 1);
 });
+
+test(
+  'managed observers share native reads, preserve independent decoding and stop with record',
+  { timeout: 3000 },
+  async () => {
+    const f = coreFixture(),
+      ctx = f.sdk.VeilidRoutingContext.create();
+    f.sdk.RecordKey = { parse: wrapper };
+    ctx.openDHTRecord = async () => ({
+      key: wrapper(key),
+      owner: wrapper(publicWriter),
+      schema: { DFLT: { oCnt: 1 } },
+    });
+    let release,
+      reads = 0,
+      cancels = 0,
+      closes = 0;
+    ctx.getDHTValue = async () => {
+      reads++;
+      await new Promise((r) => (release = r));
+      return {
+        seq: 1,
+        writer: wrapper(publicWriter),
+        data: new TextEncoder().encode('{"revision":1}'),
+      };
+    };
+    ctx.watchDhtValues = async () => true;
+    ctx.cancelDHTWatch = async () => {
+      cancels++;
+    };
+    ctx.closeDHTRecord = async () => {
+      closes++;
+    };
+    const client = createClient({ loadSdk: async () => f.sdk, lease: 'none', codec: jsonCodec() });
+    await client.start({ waitFor: 'attached' });
+    try {
+      const record = await client.records.open(key),
+        first = [],
+        second = [];
+      const one = record.observe({
+        recovery: false,
+        onChange: (u) => {
+          first.push(u.value);
+          u.value.revision = 99;
+        },
+      });
+      const two = record.observe({ recovery: false, onChange: (u) => second.push(u.value) });
+      // One local read and one forced read for the two observers, not four.
+      for (let i = 0; i < 2; i++) {
+        for (let j = 0; j < 100 && !release; j++) await new Promise((r) => setTimeout(r, 2));
+        assert.equal(typeof release, 'function');
+        const go = release;
+        release = null;
+        go();
+      }
+      await Promise.all([one.ready, two.ready]);
+      assert.equal(reads, 2);
+      assert.equal(first.length, 1);
+      assert.deepEqual(second, [{ revision: 1 }]);
+      assert.equal(client.getDiagnostics().managed.observations, 2);
+      await record.close();
+      assert.equal(closes, 1);
+      assert(cancels >= 1);
+      assert.deepEqual(client.getDiagnostics().managed, {
+        records: 0,
+        operations: 0,
+        observations: 0,
+        watches: { records: 0, listeners: 0 },
+      });
+    } finally {
+      await client.stop();
+    }
+  },
+);
+
+test('managed browser wake refreshes attachment once per in-flight wake, removes listeners on stop', async () => {
+  const f = coreFixture();
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const originalDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const win = new EventTarget(),
+    doc = new EventTarget();
+  doc.visibilityState = 'visible';
+  Object.defineProperty(globalThis, 'window', { value: win, configurable: true });
+  Object.defineProperty(globalThis, 'document', { value: doc, configurable: true });
+  let calls = 0,
+    release;
+  f.sdk.veilidClient.getState = async () => {
+    calls++;
+    await new Promise((r) => (release = r));
+    return { attachment: { publicInternetReady: true, livePeerCount: 1 } };
+  };
+  const client = createClient({
+    loadSdk: async () => f.sdk,
+    lease: 'none',
+    browserLifecycle: true,
+  });
+  const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    await client.start({ waitFor: 'attached' });
+    win.dispatchEvent(new Event('online'));
+    win.dispatchEvent(new Event('pageshow'));
+    for (let i = 0; i < 50 && !release; i++) await pause(5);
+    assert.equal(calls, 1);
+    win.dispatchEvent(new Event('online'));
+    await pause(70);
+    assert.equal(calls, 1);
+    const stop = client.stop();
+    let stopped = false;
+    void stop.then(() => (stopped = true));
+    await pause(5);
+    assert.equal(stopped, false);
+    release();
+    await stop;
+    assert.equal(client.state, 'stopped');
+    win.dispatchEvent(new Event('online'));
+    await pause(70);
+    assert.equal(calls, 1);
+  } finally {
+    release?.();
+    await client.stop();
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow);
+    else delete globalThis.window;
+    if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
+    else delete globalThis.document;
+  }
+});

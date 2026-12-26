@@ -1,8 +1,8 @@
 {
   "name": "@felixsand/veilid-wasm-runtime",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
-  "description": "Browser Veilid WASM lifecycle, managed DHT records, private routes and messaging",
+  "description": "Browser Veilid WASM lifecycle, managed DHT records, observation, private routes and messaging",
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -48,7 +48,8 @@
     "third_party/sdk-build.json",
     "third_party/upstream-sdk-sha256.txt",
     "third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html",
-    "docs/managed-api.md"
+    "docs/managed-api.md",
+    "docs/observation.md"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"

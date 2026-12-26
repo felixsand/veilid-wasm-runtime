@@ -45,6 +45,7 @@ try {
     'src/sdk.d.ts',
     'examples/managed.html',
     'docs/managed-api.md',
+    'docs/observation.md',
     'tools/static-assets.d.mts',
     'vendor/veilid_wasm_bg.wasm',
     'vendor/LICENSE.md',
@@ -102,13 +103,13 @@ try {
   }
   await writeFile(
     join(temp, 'entry-check.mjs'),
-    'import {createClient} from "' +
+    'import {createClient,observeRecord,watchBrowserLifecycle,OperationScheduler} from "' +
       packageName +
       '"; import {DhtAdapter} from "' +
       packageName +
       '/advanced"; import {loadSdk} from "' +
       packageName +
-      '/sdk"; if ([createClient,DhtAdapter,loadSdk].some(x=>typeof x!=="function")) throw Error("missing public entry");',
+      '/sdk"; if ([createClient,DhtAdapter,loadSdk,observeRecord,watchBrowserLifecycle,OperationScheduler].some(x=>typeof x!=="function")) throw Error("missing public entry");',
   );
   execFileSync(process.execPath, ['entry-check.mjs'], { cwd: temp, timeout: 60000 });
   await cp(new URL('../examples/', import.meta.url), join(temp, 'examples'), { recursive: true });

@@ -5,6 +5,9 @@ export { loadSdk } from './sdk.js';
 // Compatibility: existing 0.1.0 exports remain available.
 export {
   DhtAdapter,
+  OperationScheduler,
+  observeRecord,
+  watchBrowserLifecycle,
   VeilidNode,
   WatchRegistry,
   createSdkLoader,

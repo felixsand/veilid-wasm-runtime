@@ -1,7 +1,14 @@
 <!doctype html><!-- SPDX-License-Identifier: MPL-2.0 --><meta charset="utf-8" />
 <pre id="result">running</pre>
 <script type="module">
-  import { VeilidNode, DhtAdapter, SDK_VERSION, makeConfig } from '../src/index.js';
+  import {
+    VeilidNode,
+    DhtAdapter,
+    SDK_VERSION,
+    makeConfig,
+    createClient,
+    jsonCodec,
+  } from '../src/index.js';
   import * as sdk from '../vendor/veilid_wasm.js';
   const out = document.querySelector('#result');
   try {
@@ -27,7 +34,49 @@
     if (a.delivery.owner.last !== 'queued') throw Error('Offline write was not queued');
     await a.closeAll();
     await node.stopCore();
-    out.textContent = 'PASS: standalone real offline WASM runtime';
+    const managed = createClient({
+      loadSdk: async () => sdk,
+      lease: 'none',
+      programName: 'runtime_contract',
+      namespace: 'observe_contract',
+      codec: jsonCodec(),
+      scheduler: { maxConcurrent: 4, parallelLocalReads: true },
+      browserLifecycle: true,
+    });
+    try {
+      await managed.start({ waitFor: 'attached' });
+      const r = await managed.records.create();
+      const result = await r.set(
+        0,
+        { revision: 1 },
+        { allowOffline: true, priority: 'foreground' },
+      );
+      if (result.status !== 'queued') throw Error('Expected offline queued write');
+      const observed = [];
+      const o = r.observe({
+        recovery: false,
+        accept: (u) => u.writer === r.owner,
+        onChange: (u) => observed.push(u),
+      });
+      await o.ready;
+      if (observed.length !== 1 || observed[0].value.revision !== 1)
+        throw Error('Observation failed/dedup failed');
+      const d = managed.getDiagnostics();
+      if (
+        d.managed.observations !== 1 ||
+        d.sdkVersion !== SDK_VERSION ||
+        JSON.stringify(d).includes(r.key)
+      )
+        throw Error('Diagnostics failed');
+      window.dispatchEvent(new Event('online'));
+      await r.close(); // managed lifetime automatically closes observation
+      await o.close();
+      if (managed.getDiagnostics().managed.observations !== 0) throw Error('Observation leak');
+    } finally {
+      await managed.stop();
+    }
+    out.textContent =
+      'PASS: standalone real offline WASM runtime, managed observation, scheduler, diagnostics and teardown';
   } catch (e) {
     out.textContent = 'FAIL: ' + (e?.stack ?? e);
   }
