@@ -44,6 +44,26 @@ await runContract(
     assert.match(output, /^PASS:/);
     assert.match(output, /Hello Veilid/);
     console.log('PASS: documented browser example');
+    const managed = await browser.newPage();
+    await managed.route('**/*', (route) =>
+      route
+        .request()
+        .url()
+        .startsWith(server.url + '/')
+        ? route.continue()
+        : route.abort(),
+    );
+    await managed.goto(server.url + '/managed.html');
+    await managed.locator('#run').click();
+    await managed.waitForFunction(
+      () => /^(PASS|FAIL):/.test(document.querySelector('#result').textContent),
+      {},
+      { timeout: 30000 },
+    );
+    const managedResult = await managed.locator('#result').textContent();
+    assert.match(managedResult, /^PASS:/);
+    assert.match(managedResult, /Hello managed Veilid/);
+    console.log('PASS: managed real offline DHT example');
     // Verify that the opt-in live example loads without initiating networking.
     const network = await browser.newPage();
     const errors = [];

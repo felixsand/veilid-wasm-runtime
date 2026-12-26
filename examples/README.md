@@ -26,3 +26,7 @@ npx tsc --noEmit --strict --target ES2022 --lib ESNext,DOM,DOM.Iterable --module
 ```
 
 The runtime itself does not require the TypeScript compiler.
+
+## Managed API
+
+Run the example server and open /managed.html for a real local record workflow. See managed-typescript.mts for a typed consumer example.

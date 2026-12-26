@@ -1,8 +1,8 @@
 {
   "name": "@felixsand/veilid-wasm-runtime",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "Browser Veilid WASM lifecycle, DHT record services and immutable asset packaging",
+  "description": "Browser Veilid WASM lifecycle, managed DHT records, private routes and messaging",
   "exports": {
     ".": {
       "types": "./src/index.d.ts",
@@ -13,7 +13,15 @@
       "import": "./tools/static-assets.mjs"
     },
     "./package.json": "./package.json",
-    "./vendor/*": "./vendor/*"
+    "./vendor/*": "./vendor/*",
+    "./advanced": {
+      "types": "./src/advanced.d.ts",
+      "import": "./src/advanced.js"
+    },
+    "./sdk": {
+      "types": "./src/sdk.d.ts",
+      "import": "./src/sdk.js"
+    }
   },
   "files": [
     "src",
@@ -39,7 +47,8 @@
     "examples",
     "third_party/sdk-build.json",
     "third_party/upstream-sdk-sha256.txt",
-    "third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html"
+    "third_party/rust-licenses/rust-stdlib/COPYRIGHT-library.html",
+    "docs/managed-api.md"
   ],
   "engines": {
     "node": "^24.0.0 || ^26.0.0"
@@ -60,7 +69,8 @@
     "test:network": "node tools/network-contract.mjs",
     "test:licenses": "node --test tests/rust-licenses.test.mjs",
     "prepublishOnly": "npm run verify",
-    "licenses:consolidate": "node tools/consolidate-licenses.mjs"
+    "licenses:consolidate": "node tools/consolidate-licenses.mjs",
+    "test:managed-network": "node tools/managed-network-contract.mjs"
   },
   "repository": {
     "type": "git",

@@ -41,6 +41,10 @@ try {
     'examples/network-app.mjs',
     'examples/network-session.mjs',
     'src/index.d.ts',
+    'src/advanced.d.ts',
+    'src/sdk.d.ts',
+    'examples/managed.html',
+    'docs/managed-api.md',
     'tools/static-assets.d.mts',
     'vendor/veilid_wasm_bg.wasm',
     'vendor/LICENSE.md',
@@ -96,6 +100,17 @@ try {
       path,
     );
   }
+  await writeFile(
+    join(temp, 'entry-check.mjs'),
+    'import {createClient} from "' +
+      packageName +
+      '"; import {DhtAdapter} from "' +
+      packageName +
+      '/advanced"; import {loadSdk} from "' +
+      packageName +
+      '/sdk"; if ([createClient,DhtAdapter,loadSdk].some(x=>typeof x!=="function")) throw Error("missing public entry");',
+  );
+  execFileSync(process.execPath, ['entry-check.mjs'], { cwd: temp, timeout: 60000 });
   await cp(new URL('../examples/', import.meta.url), join(temp, 'examples'), { recursive: true });
   assert.match(
     execFileSync(process.execPath, ['examples/watch-registry.mjs'], {

@@ -1,5 +1,7 @@
 # Record semantics
 
+> For new integrations, see the [managed API guide](managed-api.md). This guide also documents the compatible 0.1.x advanced API.
+
 DhtAdapter exposes Veilid VLD0 DHT records with caller-supplied async encode/decode. VLD0 identifies the cryptographic kind, not an application namespace. A complete record key includes a private read capability; a writer keypair enables writes. Store capabilities securely; share only with authorized peers. Never log keys. `publicError` redacts recognized key forms but is not a general secret scrubber.
 
 Values must be JSON serializable because retry/confirmation compares JSON.stringify output. Stable field ordering is important. Specify authenticated encoding appropriate to the application, validate decoded data, and track protocol versions and read/write authorization. The sample JSON codec is not application-layer encryption.

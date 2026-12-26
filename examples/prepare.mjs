@@ -21,6 +21,8 @@ export async function prepare(output) {
   );
   for (const file of [
     'index.html',
+    'managed.html',
+    'managed.mjs',
     'app.mjs',
     'local-record.mjs',
     'codec.mjs',

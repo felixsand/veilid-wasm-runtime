@@ -57,9 +57,17 @@ export async function packageVeilidAssets({ emit, source = packageRoot }) {
     'configuration',
     'lease',
     'records',
-    'node',
     'loader',
+    'events',
+    'node',
     'watch',
+    'codecs',
+    'subscriptions',
+    'write-result',
+    'routes',
+    'client',
+    'sdk',
+    'advanced',
     'index',
   ]) {
     let module = await str('src/' + name + '.js');

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 
+let sdkPromise;
+
 /** Memoize asynchronous SDK loading and WASM initialization; allow retries after failure. */
 export function createSdkLoader({ timed = (_name, fn) => fn(), recordTiming = () => {} } = {}) {
-  let sdkPromise;
   return () =>
     (sdkPromise ??= (async () => {
       const url = new URL('../vendor/veilid_wasm_bg.wasm', import.meta.url);

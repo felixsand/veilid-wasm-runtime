@@ -22,7 +22,7 @@ From the repository root, run:
 npm run example
 ```
 
-Open the printed loopback URL and select **Run example**. It initializes the actual SDK, creates a disposable DHT record, queues a JSON value, reads it locally and shuts down. Internet access is not necessary to demonstrate local queuing; no remote delivery is claimed. Only synthetic data is used. A second independent example runs with `npm run example:watch`.
+Open the printed loopback URL with /managed.html appended for the recommended 0.2.0 example and select **Run example**. The unchanged legacy example remains at the root URL. It initializes the actual SDK, creates a disposable DHT record, queues a JSON value, reads it locally and shuts down. Internet access is not necessary to demonstrate local queuing; no remote delivery is claimed. Only synthetic data is used. A second independent example runs with `npm run example:watch`.
 
 To run the same browser example in a separate consumer project, copy the `examples/` folder there, install the tarball as above, and run `node examples/serve.mjs`. No bundler or extra npm dependency is required.
 
@@ -31,44 +31,28 @@ To run the same browser example in a separate consumer project, copy the `exampl
 Use a bundler that preserves dynamic imports and WASM asset URLs, or follow [the deployment guide](docs/deployment.md) for a dependency-free asset emitter. This JavaScript is intended to run in the browser:
 
 ```js
-import {
-  createSdkLoader,
-  VeilidNode,
-  browserLease,
-  DhtAdapter,
-} from '@felixsand/veilid-wasm-runtime';
+import { createClient, jsonCodec } from '@felixsand/veilid-wasm-runtime';
 
-const codec = {
-  async encode(_context, _record, _subkey, value) {
-    return new TextEncoder().encode(JSON.stringify(value));
-  },
-  async decode(_context, _record, _subkey, bytes) {
-    return JSON.parse(new TextDecoder().decode(bytes));
-  },
-};
-
-const node = new VeilidNode({
-  loadSdk: createSdkLoader(),
-  loadConfig: async () => ({ programName: 'my_example' }),
-  acquireLease: (name, options) => browserLease('my_example:' + name, undefined, options),
-  adapterFactory: (sdk, ctx) => new DhtAdapter(sdk, ctx, codec),
+const client = createClient({
+  programName: 'my_example',
+  codec: jsonCodec(),
 });
-
 try {
-  await node.init('client', 'default', console.log); // waits for public routing
-  // Use node.dht to create/open/read/write records.
+  await client.start(); // waits for public routing
+  const record = await client.records.create({ subkeys: 1 });
+  const result = await record.set(0, { message: 'Hello Veilid' });
+  // result.status describes local evidence, never a remote receipt.
+  await record.close();
 } finally {
-  try {
-    await node.dht?.closeAll();
-  } finally {
-    await node.stopCore();
-  }
+  await client.stop();
 }
 ```
 
-JSON here demonstrates serialization only, not application-layer encryption. Choose a stable namespace, persist capabilities securely, and specify your own authorization, authenticated encoding and retry policy. Treat record keys containing read capabilities and writer keypairs as secrets. Do not log them. One native core per WASM module instance; serialize shutdown and startup.
+See the [managed API guide](docs/managed-api.md) for read-only access, subscriptions, write statuses, private routes, messaging and SDK escape hatches. The original 0.1.0 APIs remain supported at the root and through the advanced entry point. The managed API is not a wrapper for every upstream SDK feature. JSON is not application-layer encryption. Keep read capabilities, writer keys and route blobs private.
 
 ## Documentation
+
+- [Managed API (recommended)](docs/managed-api.md): session lifecycle, records, write guarantees, subscriptions and messaging.
 
 - [Getting started](docs/getting-started.md): complete integration, record creation and cleanup.
 - [Configuration](docs/configuration.md): defaults, transport and browser leases.

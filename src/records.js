@@ -23,6 +23,9 @@ export class DhtAdapter {
     this.ctx = ctx;
     this.opened = new Map();
     this.recordOperations = new Map();
+    this.creations = new Set();
+    this.closing = false;
+    this.retired = false;
     this.pendingWrites = new Map();
     this.queuedRoots = new Map();
     this.delivery = {};
@@ -37,36 +40,39 @@ export class DhtAdapter {
   }
   /** Generate a secret VLD0 writer keypair as text. */
   generate() {
-    const c = this.client.getCrypto('VLD0'),
-      p = c.generateKeyPair();
+    const c = this.client.getCrypto('VLD0');
+    let p;
     try {
+      p = c.generateKeyPair();
       return p.toString();
     } finally {
-      p.free();
+      p?.free();
       c.free();
     }
   }
   /** Extract the typed public key from a writer keypair. */
   publicKey(writer) {
-    const p = this.pair(writer),
-      k = p.key;
+    const p = this.pair(writer);
+    let k;
     try {
+      k = p.key;
       return k.toString();
     } finally {
-      k.free();
+      k?.free();
       p.free();
     }
   }
   /** Derive the encoded bare member identifier. */
   memberId(publicKey) {
-    const p = this.sdk.PublicKey.parse(publicKey),
-      m = this.client.generateMemberId(p),
-      v = m.value;
+    const p = this.sdk.PublicKey.parse(publicKey);
+    let m, v;
     try {
+      m = this.client.generateMemberId(p);
+      v = m.value;
       return v.encode();
     } finally {
-      v.free();
-      m.free();
+      v?.free();
+      m?.free();
       p.free();
     }
   }
@@ -83,60 +89,69 @@ export class DhtAdapter {
   }
   /** Derive a secret using caller-provided domain separation bytes. */
   sharedSecret(writer, other, domain) {
-    const p = this.pair(writer),
-      pub = this.sdk.PublicKey.parse(other),
-      sec = p.secret,
-      c = this.client.getCrypto('VLD0');
-    let shared;
+    const p = this.pair(writer);
+    let pub, sec, c, shared;
     try {
+      pub = this.sdk.PublicKey.parse(other);
+      sec = p.secret;
+      c = this.client.getCrypto('VLD0');
       shared = c.generateSharedSecret(pub, sec, domain);
       return shared.toString();
     } finally {
       shared?.free();
-      sec.free();
-      pub.free();
+      sec?.free();
+      pub?.free();
       p.free();
-      c.free();
+      c?.free();
     }
   }
   /** Derive the bare record ID; not the complete read capability. */
   async keyFor(schema, writer) {
-    const p = this.pair(writer),
-      pub = p.key;
-    let k;
+    const p = this.pair(writer);
+    let k, pub;
     try {
+      pub = p.key;
       k = await this.client.getDHTRecordKey(schema, pub);
       return k.toString();
     } finally {
       k?.free();
-      pub.free();
+      pub?.free();
       p.free();
     }
   }
   descriptor(desc) {
-    const key = textOf(desc.key),
-      rawOwner = textOf(desc.owner),
-      owner = publicPattern.test(rawOwner) ? rawOwner : this.publicKey(rawOwner);
-    const schema = desc.schema?.SMPL
-      ? {
-          SMPL: {
-            oCnt: desc.schema.SMPL.oCnt,
-            members: desc.schema.SMPL.members.map((m) => {
-              const k = textOf(m.mKey);
-              m.mKey?.free?.();
-              return { mKey: k, mCnt: m.mCnt };
-            }),
-          },
-        }
-      : desc.schema;
-    // SDK descriptors contain owned WASM wrapper objects (or serialized text).
-    desc.key?.free?.();
-    desc.owner?.free?.();
-    return { key, owner, schema };
+    try {
+      const key = textOf(desc.key);
+      const rawOwner = textOf(desc.owner);
+      const owner = publicPattern.test(rawOwner) ? rawOwner : this.publicKey(rawOwner);
+      const schema = desc.schema?.SMPL
+        ? {
+            SMPL: {
+              oCnt: desc.schema.SMPL.oCnt,
+              members: desc.schema.SMPL.members.map((m) => ({
+                mKey: textOf(m.mKey),
+                mCnt: m.mCnt,
+              })),
+            },
+          }
+        : desc.schema;
+      return { key, owner, schema };
+    } finally {
+      for (const member of desc.schema?.SMPL?.members ?? []) member.mKey?.free?.();
+      desc.key?.free?.();
+      desc.owner?.free?.();
+    }
   }
   /** Create a DHT record, or open the supplied existing full capability. */
-  async ensure(schema, writer, existing = null) {
+  ensure(schema, writer, existing = null) {
     if (existing) return this.open(existing, writer);
+    if (this.retired || this.closing)
+      return Promise.reject(Error('DHT adapter is closing or retired.'));
+    const task = this._ensure(schema, writer);
+    this.creations.add(task);
+    return task.finally(() => this.creations.delete(task));
+  }
+  async _ensure(schema, writer) {
     const bare = await this.keyFor(schema, writer);
     const p = this.pair(writer);
     try {
@@ -153,6 +168,9 @@ export class DhtAdapter {
     }
   }
   recordOperation(key, operation) {
+    if (this.closing || this.retired)
+      return Promise.reject(Error('DHT adapter is closing or retired.'));
+    key = bareKey(key);
     const previous = this.recordOperations.get(key) ?? Promise.resolve();
     const task = previous.catch(() => {}).then(operation);
     this.recordOperations.set(key, task);
@@ -167,9 +185,10 @@ export class DhtAdapter {
   async openRecord(key, writer = null) {
     const cached = this.opened.get(key);
     if (cached && (!writer || cached.defaultWriter === writer)) return cached;
-    const k = this.typed(key),
-      p = writer ? this.pair(writer) : null;
+    const k = this.typed(key);
+    let p;
     try {
+      p = writer ? this.pair(writer) : null;
       const d = this.descriptor(await this.ctx.openDHTRecord(k, p, { rehydrate: false }));
       if (d.key !== key) throw Error('Unexpected DHT record.');
       d.defaultWriter = writer;
@@ -181,7 +200,10 @@ export class DhtAdapter {
     }
   }
   /** Read/decode a subkey; force defaults to true. Returns null when no value exists. */
-  async read(key, subkey, crypt, force = true) {
+  read(key, subkey, crypt, force = true) {
+    return this.recordOperation(key, () => this._read(key, subkey, crypt, force));
+  }
+  async _read(key, subkey, crypt, force = true) {
     const k = this.typed(key);
     try {
       const v = await this.ctx.getDHTValue(k, subkey, force);
@@ -194,7 +216,10 @@ export class DhtAdapter {
     }
   }
   /** Confirm an online single-writer update using SDK-local sequence and value evidence. */
-  async write(key, subkey, crypt, value) {
+  write(key, subkey, crypt, value) {
+    return this.recordOperation(key, () => this._write(key, subkey, crypt, value));
+  }
+  async _write(key, subkey, crypt, value) {
     // v0.6.0 may return undefined after an online fanout misses consensus
     // even with allowOffline:false (set_value.rs converts final TryAgain).
     // Require a freshly advanced, non-offline LOCAL sequence and the actual
@@ -449,7 +474,10 @@ export class DhtAdapter {
     });
   }
   /** Publish subkey zero, recovering an exact queued candidate when possible. */
-  async publishCandidate(
+  publishCandidate(key, crypt, value, options) {
+    return this.recordOperation(key, () => this._publishCandidate(key, crypt, value, options));
+  }
+  async _publishCandidate(
     key,
     crypt,
     value,
@@ -510,7 +538,10 @@ export class DhtAdapter {
     }
   }
   /** Register a native watch for an inclusive subkey range. */
-  async watch(key, first, last = first) {
+  watch(key, first, last = first) {
+    return this.recordOperation(key, () => this._watch(key, first, last));
+  }
+  async _watch(key, first, last = first) {
     const k = this.typed(key);
     try {
       return await this.ctx.watchDhtValues(k, [[first, last]], null, null);
@@ -519,7 +550,10 @@ export class DhtAdapter {
     }
   }
   /** Read the SDK-local sequence number for a subkey. */
-  async localSequence(key, subkey) {
+  localSequence(key, subkey) {
+    return this.recordOperation(key, () => this._localSequence(key, subkey));
+  }
+  async _localSequence(key, subkey) {
     const k = this.typed(key);
     try {
       return (await this.ctx.inspectDHTRecord(k, [[subkey, subkey]], 'Local')).localSeqs?.[0];
@@ -528,7 +562,10 @@ export class DhtAdapter {
     }
   }
   /** Report integer sequences for subkeys 1 through capacity. */
-  async inspectSlots(key, capacity, local = false) {
+  inspectSlots(key, capacity, local = false) {
+    return this.recordOperation(key, () => this._inspectSlots(key, capacity, local));
+  }
+  async _inspectSlots(key, capacity, local = false) {
     const k = this.typed(key);
     try {
       // Include the known published owner subkey, so a predominantly empty
@@ -551,22 +588,25 @@ export class DhtAdapter {
       const pending = report.offlineSubkeys?.some(([a, b]) => a <= slot && b >= slot) === true;
       const seq = report.localSeqs?.[0];
       let settled = !pending && Number.isInteger(seq);
-      if (settled && expectedData) {
+      let exact = !expectedData;
+      if ((settled || pending) && expectedData) {
         // A shared slot can already contain an older/competing value.
         // Only delay a application retry when the installed bytes and writer
         // actually match the set just handed off (no forced network get).
         const cached = await this.ctx.getDHTValue(k, slot, false);
         const writer = textOf(cached?.writer);
         cached?.writer?.free?.();
-        settled =
+        exact =
           !!cached &&
           cached.seq === seq &&
           same(cached.data, expectedData) &&
           (!expectedWriter || writer === expectedWriter);
       }
+      settled = settled && exact;
+      const queued = pending && exact;
       const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0 });
-      d[pending ? 'pending' : settled ? 'settled' : 'unknown']++;
-      d.last = pending ? 'queued' : settled ? 'locally settled' : 'unknown';
+      d[queued ? 'pending' : settled ? 'settled' : 'unknown']++;
+      d.last = queued ? 'queued' : settled ? 'locally settled' : 'unknown';
       return d.last;
     } catch {
       const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0 });
@@ -578,13 +618,16 @@ export class DhtAdapter {
     }
   }
   /** Hand off subkey zero to the SDK with offline queueing allowed; not a remote receipt. */
-  async queueOwned(key, crypt, value, kind = 'owner') {
-    const k = this.typed(key),
-      cacheKey = key + ':0',
+  queueOwned(key, crypt, value, kind = 'owner') {
+    return this.recordOperation(key, () => this._queueOwned(key, crypt, value, kind));
+  }
+  async _queueOwned(key, crypt, value, kind = 'owner') {
+    const cacheKey = key + ':0',
       raw = JSON.stringify(value);
     const cached = this.pendingWrites.get(cacheKey);
     const data = cached?.raw === raw ? cached.data : await this.encode(crypt, key, 0, value);
     this.pendingWrites.set(cacheKey, { raw, data, nextSeq: 0 });
+    const k = this.typed(key);
     try {
       this.stats.attempts++;
       const rival = await this.ctx.setDHTValue(k, 0, data, { allowOffline: true });
@@ -599,16 +642,22 @@ export class DhtAdapter {
       // This only means handed to the SDK; it may still be queued offline.
       this.stats.queued = (this.stats.queued ?? 0) + 1;
       this.pendingWrites.delete(cacheKey);
-      await this.noteDelivery(key, 0, kind);
+      const writer = this.opened.get(key)?.defaultWriter;
+      await this.noteDelivery(key, 0, kind, data, writer ? this.publicKey(writer) : null);
       return true;
     } finally {
       k.free();
     }
   }
   /** Write an acknowledgement-gated shared slot; return false when busy or conflicting. */
-  async sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
-    const k = this.typed(key),
-      raw = JSON.stringify(value);
+  sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
+    return this.recordOperation(key, () =>
+      this._sendMailbox(key, slot, crypt, value, ackSeq, writer, detail),
+    );
+  }
+  async _sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
+    const raw = JSON.stringify(value);
+    const k = this.typed(key);
     const cacheKey = key + ':' + slot;
     try {
       const report = await this.ctx.inspectDHTRecord(k, [[slot, slot]], 'Local');
@@ -663,26 +712,39 @@ export class DhtAdapter {
       k.free();
     }
   }
-  /** Best-effort close opened records and clear in-memory write bookkeeping. */
-  async closeAll() {
-    // Serialize only conflicting record lifecycle operations, not data lanes.
-    const keys = new Set([...this.opened.keys(), ...this.recordOperations.keys()]);
-    await Promise.all(
-      [...keys].map((key) =>
-        this.recordOperation(key, async () => {
-          if (!this.opened.has(key)) return;
-          const k = this.typed(key);
-          try {
-            await this.ctx.closeDHTRecord(k);
-          } catch {
-          } finally {
-            k.free();
-            this.opened.delete(key);
-          }
-        }),
-      ),
-    );
-    this.pendingWrites.clear();
-    this.queuedRoots.clear();
+  async _closeRecord(key) {
+    if (!this.opened.has(key)) return;
+    const k = this.typed(key);
+    try {
+      await this.ctx.closeDHTRecord(k);
+      this.opened.delete(key);
+      for (const pending of this.pendingWrites.keys())
+        if (pending.startsWith(key + ':')) this.pendingWrites.delete(pending);
+      this.queuedRoots.delete(key);
+    } finally {
+      k.free();
+    }
+  }
+  close(key) {
+    return this.recordOperation(key, () => this._closeRecord(key));
+  }
+  /** Best-effort close opened records, after draining managed operations. */
+  closeAll() {
+    if (this.closeTask) return this.closeTask;
+    this.closing = true;
+    this.closeTask = (async () => {
+      await Promise.allSettled([...this.creations, ...this.recordOperations.values()]);
+      await Promise.allSettled([...this.opened.keys()].map((key) => this._closeRecord(key)));
+      this.pendingWrites.clear();
+      this.queuedRoots.clear();
+    })().finally(() => {
+      this.closing = false;
+      this.closeTask = null;
+    });
+    return this.closeTask;
+  }
+  retire() {
+    this.retired = true;
+    return this.closeAll();
   }
 }

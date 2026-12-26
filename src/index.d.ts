@@ -7,6 +7,9 @@ import type {
   VeilidStateAttachment,
   VeilidUpdate,
   veilidClient,
+  DHTRecordReport,
+  DHTReportScope,
+  PrivateSpec,
 } from '../vendor/veilid_wasm.js';
 
 /** Module namespace of the upstream WASM SDK. */
@@ -58,7 +61,7 @@ export type Delivery = 'queued' | 'locally settled' | 'unknown';
 export interface RecordDescriptor {
   key: string;
   owner: string;
-  schema: unknown;
+  schema: SerializedSchema;
   created?: boolean;
   defaultWriter?: string | null;
 }
@@ -126,6 +129,15 @@ export class DhtAdapter<V = unknown, K = unknown> {
     value: V,
     ackSeq?: number,
     writer?: string | null,
+    detail?: false,
+  ): Promise<boolean>;
+  sendMailbox(
+    key: string,
+    slot: number,
+    crypt: K,
+    value: V,
+    ackSeq?: number,
+    writer?: string | null,
     detail?: boolean,
   ): Promise<boolean | { delivery: Delivery }>;
   /** Inspect local subkey zero for a matching serialized logical value and queue state. */
@@ -147,7 +159,9 @@ export class DhtAdapter<V = unknown, K = unknown> {
   /** Delete local record state only; capability must never have been exposed. */
   discardUnpublished(key: string): Promise<void>;
   /** Best-effort close opened records and clear in-memory write bookkeeping. */
+  close(key: string): Promise<void>;
   closeAll(): Promise<void>;
+  retire(): Promise<void>;
 }
 export type Progress = (message: string) => void;
 export type ReleaseLease = () => void;
@@ -181,7 +195,7 @@ export function coordinateBrowserLease(
 ): () => void;
 /** Lifecycle integration hooks, optional lease coordination and adapter factory. */
 export interface NodeOptions<A> {
-  loadSdk: () => Promise<Sdk>;
+  loadSdk?: () => Promise<Sdk>;
   loadConfig?: () => Promise<Configuration>;
   acquireLease?: (name: string, options: LeaseOptions) => Promise<ReleaseLease | null>;
   sleep?: (ms: number) => Promise<void>;
@@ -193,7 +207,12 @@ export interface NodeOptions<A> {
 }
 /** Own a single native core, routing context, optional adapter and namespace lease. */
 export class VeilidNode<A = unknown> {
-  constructor(options: NodeOptions<A>);
+  constructor(options?: NodeOptions<A>);
+  readonly state: ClientState;
+  on<K extends keyof ClientEventMap>(
+    kind: K,
+    listener: (event: ClientEventMap[K]) => void | Promise<void>,
+  ): () => void;
   sdk?: Sdk;
   client?: typeof veilidClient;
   ctx?: VeilidRoutingContext | null;
@@ -239,7 +258,7 @@ export class VeilidNode<A = unknown> {
     overrides: Configuration,
     role?: string,
   ): VeilidConfig;
-  /** Stop the current core before switching scope. */
+  /** Internal switch hook; call stopCore for independent shutdown. Overrides must not enqueue stopCore. */
   releaseForSwitch(): Promise<void>;
   /** Advisory release hook; base implementation never yields. */
   yieldIdleLease(name: string): Promise<boolean>;
@@ -276,3 +295,191 @@ export class WatchRegistry extends Map<string, WatchStatus> {
   /** Invalidate watch ownership; true means a registration is still outstanding. */
   close(): boolean;
 }
+
+/** Managed lifecycle states; stopped clients cannot be restarted. */
+export type ClientState = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped' | 'failed';
+export type SubkeyRanges = [number, number][];
+export type SerializedSchema =
+  | { DFLT: { oCnt: number } }
+  | { SMPL: { oCnt: number; members: { mKey: string; mCnt: number }[] } };
+/** A schema without native wrappers. Member public keys are converted by the runtime. */
+export interface RecordSchema {
+  ownerSubkeys: number;
+  members?: { publicKey: string; subkeys: number }[];
+}
+export interface ClientOptions<V, K> {
+  namespace?: string;
+  programName?: string;
+  codec?: RecordCodec<V, K>;
+  lease?: 'required' | 'best-effort' | 'none';
+  config?: Configuration;
+  attachTimeout?: number;
+  loadSdk?: () => Promise<Sdk>;
+}
+export interface ReadyOptions {
+  signal?: AbortSignal;
+  progress?: Progress;
+}
+export interface StartOptions extends ReadyOptions {
+  waitFor?: 'attached' | 'ready';
+}
+export interface WriteOptions {
+  allowOffline?: boolean;
+  /** Only local evidence is available. Network confirmation is deliberately unsupported. */
+  confirmation?: 'local';
+  /** Optional SDK flush wait after exact queued installation, not an overall operation deadline. */
+  timeoutMs?: number;
+}
+export type WriteResult =
+  | {
+      status: 'settled';
+      confirmation: 'local';
+      sequence: number;
+      pending: false;
+      evidence: 'fresh-local-installation' | 'observed-after-queue';
+    }
+  | { status: 'queued'; confirmation: 'local'; sequence: number; pending: true }
+  | {
+      status: 'unconfirmed' | 'failed' | 'conflict';
+      confirmation: 'none';
+      reason: string;
+      sdkErrorKind?: string;
+    };
+export interface ValueChange {
+  kind: 'ValueChange';
+  key: string;
+  subkeys: SubkeyRanges;
+  count: number;
+  value?: { seq: number; writer: string; data: Uint8Array };
+}
+export interface WatchChange extends Omit<ValueChange, 'kind'> {
+  kind: 'valueChange' | 'watchEnded';
+  unsolicited: boolean;
+  valueSubkey?: number;
+}
+export interface MessageEvent {
+  kind: 'AppMessage';
+  sender?: string;
+  routeId?: string;
+  message: Uint8Array;
+}
+export interface CallEvent extends Omit<MessageEvent, 'kind'> {
+  kind: 'AppCall';
+  callId: string;
+}
+export interface ClientEventMap {
+  Attachment: VeilidStateAttachment & { kind: 'Attachment' };
+  ValueChange: ValueChange;
+  RouteChange: { kind: 'RouteChange'; deadRoutes: string[]; deadRemoteRoutes: string[] };
+  AppMessage: MessageEvent;
+  AppCall: CallEvent;
+  Shutdown: { kind: 'Shutdown' };
+}
+export interface Subscription {
+  /** Initial local watch intent, not remote registration confirmation. */
+  readonly requested: boolean;
+  close(): Promise<void>;
+}
+export interface ReadableRecord<V> {
+  readonly key: string;
+  readonly owner: string;
+  readonly schema: SerializedSchema;
+  readonly subkeys: number;
+  readonly writable: boolean;
+  /** Force asks the SDK to refresh; a cached result can still be returned. */
+  get(
+    subkey?: number,
+    options?: { force?: boolean },
+  ): Promise<{ value: V; seq: number; writer: string } | null>;
+  inspect(ranges?: SubkeyRanges, scope?: DHTReportScope): Promise<DHTRecordReport>;
+  /** Queue drain only, never a remote receipt. */
+  flush(timeoutMs?: number): Promise<boolean>;
+  subscribe(
+    ranges: SubkeyRanges,
+    listener: (event: WatchChange) => void | Promise<void>,
+  ): Promise<Subscription>;
+  close(): Promise<void>;
+  /** Delete local storage and discard pending writes; never deletes remote copies. */
+  deleteLocal(options: { discardPending: true }): Promise<void>;
+}
+export interface WritableRecord<V> extends ReadableRecord<V> {
+  readonly writable: true;
+  /** Secret writer capability; never log or share with readers. */
+  exportWriter(): string;
+  set(subkey: number, value: V, options?: WriteOptions): Promise<WriteResult>;
+  /** Convenience for writing subkey zero; caller controls publication protocol. */
+  publishInitial(value: V, options?: WriteOptions): Promise<WriteResult>;
+}
+/** Bounded retries for private-route allocation only; no automatic message retries. */
+export interface PrivateRouteRetryOptions {
+  /** Total native attempts including the first; default 5 (1–10). */
+  maxAttempts?: number;
+  /** Initial backoff in milliseconds; default 1000 (0–60000). */
+  initialDelayMs?: number;
+  /** Maximum delay in milliseconds; default 8000 (0–60000). */
+  maxDelayMs?: number;
+}
+export interface LocalRoute {
+  readonly id: string;
+  readonly kind: 'local';
+  readonly valid: boolean;
+  exportBlob(): Uint8Array;
+  release(): Promise<void>;
+}
+export interface RemoteRoute {
+  readonly id: string;
+  readonly kind: 'remote';
+  readonly valid: boolean;
+  release(): Promise<void>;
+}
+export interface ManagedClient<V, K> {
+  readonly state: ClientState;
+  /** Borrowed advanced escape hatch; do not free or start/stop independently. */
+  readonly sdk: Sdk | undefined;
+  readonly routingContext: VeilidRoutingContext | null | undefined;
+  start(options?: StartOptions): Promise<ManagedClient<V, K>>;
+  ready(options?: ReadyOptions): Promise<void>;
+  stop(): Promise<void>;
+  on<T extends keyof ClientEventMap>(
+    kind: T,
+    listener: (event: ClientEventMap[T]) => void | Promise<void>,
+  ): () => void;
+  readonly records: {
+    create(options?: {
+      subkeys?: number;
+      schema?: RecordSchema;
+      writer?: string;
+      context?: K;
+    }): Promise<WritableRecord<V>>;
+    open(key: string, options: { writer: string; context?: K }): Promise<WritableRecord<V>>;
+    open(key: string, options?: { writer?: null; context?: K }): Promise<ReadableRecord<V>>;
+  };
+  readonly routes: {
+    /** Retry only upstream TryAgain; stop cancels backoff and drains an in-flight call. */
+    create(spec?: PrivateSpec, options?: PrivateRouteRetryOptions): Promise<LocalRoute>;
+    import(blob: Uint8Array): Promise<RemoteRoute>;
+  };
+  readonly messages: {
+    send(route: RemoteRoute, data: Uint8Array): Promise<void>;
+    call(route: RemoteRoute, data: Uint8Array): Promise<Uint8Array>;
+    onMessage(listener: (event: MessageEvent) => void | Promise<void>): () => void;
+    onCall(
+      listener: (
+        event: CallEvent,
+        reply: (data: Uint8Array) => Promise<void>,
+      ) => void | Promise<void>,
+    ): () => void;
+  };
+}
+/** Create a managed session without starting the SDK. */
+export function createClient<V = Uint8Array, K = unknown>(
+  options?: ClientOptions<V, K>,
+): ManagedClient<V, K>;
+/** Create/start a managed session through attachment, not public routing readiness. */
+export function createNode<V = Uint8Array, K = unknown>(
+  options?: ClientOptions<V, K>,
+): Promise<ManagedClient<V, K>>;
+export function binaryCodec(): RecordCodec<Uint8Array, unknown>;
+/** Explicit JSON codec; does not provide application-layer encryption. */
+export function jsonCodec<V = unknown>(): RecordCodec<V, unknown>;
+export function loadSdk(): Promise<Sdk>;

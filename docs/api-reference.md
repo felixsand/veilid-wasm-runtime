@@ -1,5 +1,7 @@
 # Public API reference
 
+> For new integrations, see the [managed API guide](managed-api.md). This guide also documents the compatible 0.1.x advanced API.
+
 Import browser exports from `@felixsand/veilid-wasm-runtime`; import build tools from `@felixsand/veilid-wasm-runtime/static-assets` in Node only. The authoritative signatures are [index.d.ts](../src/index.d.ts) and [static-assets.d.mts](../tools/static-assets.d.mts). Async operations reject on failure unless explicitly described otherwise.
 
 ## SDK and configuration

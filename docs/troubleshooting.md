@@ -5,6 +5,7 @@
 | WASM unavailable / dynamic import fails | Check asset paths, HTTP status, JavaScript and WASM MIME, cache consistency; reload matching assets. |
 | Core already running / another tab busy | Use one core per module and namespace lease; close old tab or await shutdown. Do not steal a lock. |
 | Public routing not ready | Use supported transport and secure context, upstream bootstrap defaults; check network restrictions. Retry ready on the existing core. |
+| Private-route allocation returns TryAgain | Managed creation retries automatically (five total attempts by default). If exhausted, check connectivity/readiness and try again later; DHT readiness is not proof of route reachability. [Retry options](managed-api.md#private-route-allocation-retries). |
 | Local read null | Check record is open, correct subkey/schema and whether value was installed; force network read only when ready. |
 | Publication pending | Preserve the key and logical value; retry the same operation once transient conditions resolve. Do not expose an unconfirmed candidate as accepted. |
 | Watch not registered | Check backoff eligibility, native return value, range and core readiness. Register again only when eligible. |

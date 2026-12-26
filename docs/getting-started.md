@@ -1,5 +1,7 @@
 # Getting started
 
+> For new integrations, see the [managed API guide](managed-api.md). This guide also documents the compatible 0.1.x advanced API.
+
 Install the package as described in the [README](../README.md). Run the [local example](../examples/README.md) first to verify browser asset serving before attempting network operations.
 
 ## Lifecycle

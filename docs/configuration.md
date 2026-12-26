@@ -1,5 +1,7 @@
 # Configuration
 
+> For new integrations, see the [managed API guide](managed-api.md). This guide also documents the compatible 0.1.x advanced API.
+
 `makeConfig(client, namespace, overrides)` starts with upstream defaults and returns a VeilidConfig. It sets namespace, optional program name and supported overrides; it does not start the SDK.
 
 | Option | Default / behavior |

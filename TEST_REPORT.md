@@ -1,37 +1,29 @@
-# Test report — 0.1.0
+# Test report — 0.2.0
 
-Last verified: 25 December 2026.
-
-## Results
+Verified 25 December 2026 on Linux against the same optimized Veilid 0.6.0 SDK as the published 0.1.0 release.
 
 | Check | Result |
 | --- | --- |
-| Formatting and 41 regression tests (Node 24.24.0 and 26.15.1, Linux) | Pass |
-| Installed npm tarball, consumer imports and served WASM bytes | Pass |
-| Real offline Chromium runtime, local DHT example and live example loading | Pass |
+| Formatting and 63 regression tests — Node 24.24.0/npm 11.21.3 and Node 26.15.1/npm 12.2.2 | Pass |
+| Installed npm tarball, root/advanced/SDK imports and served WASM bytes | Pass |
+| Real offline Chromium SDK and legacy/managed DHT examples | Pass |
+| Managed DFLT and SMPL records, read-only reopening, member writes and local deletion | Pass |
+| Private-route retry success, exhaustion, capped backoff, permanent errors and shutdown races | Pass |
+| Strict TypeScript compilation of consumer examples, including route retry options | Pass |
 | SDK checksums, upstream version/features and Rust license evidence | Pass |
 | npm dependency audit | 0 vulnerabilities reported |
-| Live DHT across independent browser sessions (maintainer's macOS run) | Pass |
-
-The macOS live test retrieved the initial value, received a matching native watch notification without polling, retrieved the updated value and shut down both peers and the test server cleanly. The runtime, SDK and live test have not changed since that run. The reported macOS suite had 42 tests; the removed release-policy test accounts for the difference.
+| Legacy and managed live DHT, watch, private-route messaging and request/reply | Pass on maintainer's macOS run before retry hardening; final retry revision requires a live rerun |
 
 ## Run the tests
-
-From the full source checkout, using Node 24 or 26:
 
 ```sh
 npm ci
 npx playwright install chromium
 npm run verify
 npm run test:network
+npm run test:managed-network
 ```
 
-The first verification command covers formatting, deterministic regressions, packaged-consumer tests, offline browser integration and npm audit. The separate network test requires public Veilid connectivity; it creates disposable records using synthetic data and waits for an actual watch notification. It is not part of routine CI because network conditions vary.
+The two live tests are opt-in. The maintainer successfully ran both against real independent peers on macOS with 0.2.0 before the retry change. The first managed run received upstream TryAgain during private-route allocation; a second run passed message delivery, request/reply and clean shutdown. This final revision adds bounded retry handling and ten corresponding regression tests. A Linux live attempt on this revision did not reach public routing within the configured 20-second startup window; cleanup completed. Run both live tests on a network that permits upstream Veilid transports before release.
 
-## SDK
-
-The bundled SDK is Veilid 0.6.0 with upstream release optimization enabled. The WASM is 6,730,243 bytes. Exact build and checksum details are in [third_party/sdk-build.json](third_party/sdk-build.json).
-
-## Limitations
-
-Linux verification used a separately installed headless Chromium; the live-network result is from the maintainer's macOS run, not a new Linux network test. Other browsers and devices, a fresh Rust rebuild, and upstream security were not independently tested. npm audit covers npm dependencies only; see [SECURITY.md](SECURITY.md). Functional tests do not guarantee network delivery or reliability.
+The vendored SDK, upstream source archive and licensing evidence remain byte-for-byte unchanged; no Rust rebuild, upstream security audit or broad browser portability review was performed. No dependencies were added. Linux tests used the pinned npm development dependencies and separately installed headless Chromium. SDK-local settlement is not a remote receipt.

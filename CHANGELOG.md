@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0
+
+- Managed client, explicit session ownership, typed record handles, safe local write evidence, subscriptions and private-route messaging.
+- Bounded private-route allocation retries for upstream TryAgain, exponential backoff and shutdown-safe cleanup; no automatic message retries.
+- Optional JSON and binary codecs; explicit advanced and SDK entry points.
+- Existing 0.1.0 exports and upstream optimized Veilid 0.6.0 SDK preserved.
+- New regression and real-browser coverage. No additional runtime dependencies.
+
 ## 0.1.0
 
 - Initial independent browser runtime for Veilid WASM 0.6.0, with no production npm dependencies.

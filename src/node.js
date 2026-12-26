@@ -2,12 +2,17 @@
 
 import { SDK_VERSION, sleepDefault, notify, publicError, transient, random } from './utils.js';
 import { makeConfig } from './configuration.js';
+import { createSdkLoader } from './loader.js';
+import { copyUpdate, releaseUpdate, EventHub } from './events.js';
+
+// The native core is global to the SDK module, not to this JS class.
+const owners = new WeakMap();
 /** Own startup, attachment readiness, routing context and lease release.
  * Applications supply namespace selection, configuration and session teardown.
  */
 export class VeilidNode {
   constructor({
-    loadSdk,
+    loadSdk = createSdkLoader(),
     loadConfig = async () => ({}),
     acquireLease = async () => null,
     sleep = sleepDefault,
@@ -29,6 +34,9 @@ export class VeilidNode {
       busyMessage,
     });
     this.coreEpoch = 0;
+    this.state = 'idle';
+    this.lifecycleTail = Promise.resolve();
+    this.events = new EventHub();
     this.role = null;
     this.lastAttachment = null;
     this.modeValue = 'connecting';
@@ -49,9 +57,9 @@ export class VeilidNode {
   configure(client, namespace, overrides) {
     return makeConfig(client, namespace, overrides);
   }
-  /** Stop the current core before switching scope. */
+  /** Internal switch hook; call stopCore for independent shutdown. Overrides must not enqueue stopCore. */
   async releaseForSwitch() {
-    await this.stopCore();
+    await this._shutdown();
   }
   /** Advisory release hook; base implementation never yields. */
   async yieldIdleLease() {
@@ -63,8 +71,19 @@ export class VeilidNode {
   }
   /** Handle SDK events; overriding ValueChange requires explicit wrapper ownership. */
   onUpdate(event) {
-    if (event.kind === 'Attachment') this.updateAttachment(event);
-    else releaseUpdate(event);
+    let snapshot;
+    try {
+      if (event.kind === 'Attachment') this.updateAttachment(event);
+      snapshot = copyUpdate(event);
+    } catch {
+      // Malformed updates must not escape into the native callback.
+    } finally {
+      releaseUpdate(event);
+    }
+    if (snapshot) this.events.emit(snapshot.kind, snapshot);
+  }
+  on(kind, listener) {
+    return this.events.on(kind, listener);
   }
   updateAttachment(event) {
     this.lastAttachment = event;
@@ -124,8 +143,16 @@ export class VeilidNode {
   /** Wait for public Internet routing readiness using attachment events and polling. */
   async waitReady(progress) {
     const until = this.clock() + this.attachTimeout;
+    const epoch = this.coreEpoch;
+    const check = () => {
+      if (epoch !== this.coreEpoch || this.state !== 'running')
+        throw Error('Veilid core stopped while waiting for routing.');
+    };
     do {
-      this.lastAttachment = (await this.client.getState()).attachment;
+      check();
+      const attachment = (await this.client.getState()).attachment;
+      check();
+      this.lastAttachment = attachment;
       notify(
         progress,
         `${this.connectionLabel} · Connecting to Veilid DHT. ${this.describeNetwork()}`,
@@ -145,6 +172,7 @@ export class VeilidNode {
       } finally {
         if (this.readyWake === wake) this.readyWake = null;
       }
+      check();
       if (this.lastAttachment?.publicInternetReady === true) {
         this.attachedAt ??= this.clock();
         return;
@@ -155,24 +183,22 @@ export class VeilidNode {
     );
   }
   /** Start and attach the core, without waiting for public Internet routing readiness. */
-  async ensureCore(role, sid, { foreground = false, progress } = {}) {
-    // A foreground request racing an idle handoff or a failed speculative
-    // startup must retry acquisition, not inherit the background rejection.
+  _lifecycle(operation) {
+    const task = this.lifecycleTail.catch(() => {}).then(operation);
+    this.lifecycleTail = task;
+    return task;
+  }
+  ensureCore(role, sid, options = {}) {
+    return this._lifecycle(() => this._ensureCore(role, sid, options));
+  }
+  async _ensureCore(role, sid, { foreground = false, progress } = {}) {
     if (this.yielding) await this.yielding;
-    if (this.starting) {
-      try {
-        await this.starting;
-      } catch (e) {
-        if (!foreground) throw e;
-      }
-      if (this.yielding) await this.yielding;
-      if (this.starting) return this.ensureCore(role, sid, { foreground, progress });
-    }
-    if (this.coreStopFailed) await this.stopCore();
+    if (this.coreStopFailed) await this._shutdown();
     if (this.ctx) {
       if (this.role !== role || this.scopeChanged(role, sid)) await this.releaseForSwitch();
       else return;
     }
+    this.state = 'starting';
     this.role = role;
     this.sid = sid;
     this.stage = 'connecting';
@@ -210,6 +236,11 @@ export class VeilidNode {
         this.client.features().includes('footgun-nodeid-target')
       )
         throw Error('Veilid release mismatch. Deploy the matching upstream SDK.');
+      if (owners.has(this.client) && owners.get(this.client) !== this)
+        throw Error('Another VeilidNode owns this SDK core.');
+      if (!this.client.isShutdown())
+        throw Error('The SDK core is already running outside this node.');
+      owners.set(this.client, this);
       await this.timed('platform initialize', () =>
         this.client.initializeCore({
           logging: { api: { enabled: false }, performance: { enabled: false } },
@@ -220,7 +251,7 @@ export class VeilidNode {
       await this.timed('core startup', () => {
         const epoch = ++this.coreEpoch;
         return this.client.startupCore((event) => {
-          if (epoch === this.coreEpoch) this.onUpdate(event);
+          if (epoch === this.coreEpoch && this.state !== 'stopping') this.onUpdate(event);
           else releaseUpdate(event);
         }, config);
       });
@@ -231,9 +262,14 @@ export class VeilidNode {
       this.ctx = this.sdk.VeilidRoutingContext.create();
       this.dht = this.adapterFactory(this.sdk, this.ctx);
       this.onCoreStarted();
+      this.state = 'running';
     })()
       .catch(async (e) => {
-        await this.stopCore();
+        try {
+          await this._shutdown();
+        } catch (cleanup) {
+          throw new AggregateError([e, cleanup], 'Startup and cleanup failed.');
+        }
         throw e;
       })
       .finally(() => {
@@ -276,11 +312,18 @@ export class VeilidNode {
   }
   /** Load a JSON value from the SDK user-secret store or return null. */
   async loadSecret(key) {
-    const v = await this.client.loadUserSecret(key);
+    if (this.state !== 'running') throw Error('Veilid core is not running.');
+    const client = this.client;
+    const task = (this.secretTail ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => client.loadUserSecret(key));
+    this.secretTail = task;
+    const v = await task;
     return v ? JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(v)) : null;
   }
   /** Serialize and save a JSON value through the SDK user-secret store. */
   async saveSecret(key, value) {
+    if (this.state !== 'running') throw Error('Veilid core is not running.');
     const bytes = new TextEncoder().encode(JSON.stringify(value)),
       client = this.client;
     const task = (this.secretTail ?? Promise.resolve())
@@ -290,18 +333,29 @@ export class VeilidNode {
     await task;
   }
   /** Shut down core and release lease; retain lease if native shutdown fails. */
-  async stopCore() {
+  stopCore() {
+    return this._lifecycle(() => this._shutdown());
+  }
+  async _shutdown() {
+    this.state = 'stopping';
+    ++this.coreEpoch;
+    this.readyWake?.();
     // A failed shutdown must not hand the namespace to another tab while
     // the native core may still be running.
     try {
-      if (this.client && !this.client.isShutdown()) await this.client.shutdownCore();
+      if (this.client && owners.get(this.client) === this) {
+        await this.secretTail?.catch(() => {});
+        if (typeof this.dht?.retire === 'function') await this.dht.retire();
+        if (!this.client.isShutdown()) await this.client.shutdownCore();
+      }
     } catch (e) {
+      this.state = 'failed';
       this.coreStopFailed = true;
       this.leaseStatus = 'shutdown failed; lock retained';
       throw e;
     }
     this.coreStopFailed = false;
-    ++this.coreEpoch;
+    if (this.client && owners.get(this.client) === this) owners.delete(this.client);
     const held = !!this.leaseRelease;
     try {
       this.ctx?.free();
@@ -311,16 +365,10 @@ export class VeilidNode {
       this.leaseRelease?.();
       this.leaseRelease = null;
       this.role = null;
+      this.state = 'stopped';
       this.attachedAt = null;
       this.lastAttachment = null;
       if (held) this.leaseStatus = 'released';
     }
-  }
-}
-
-function releaseUpdate(event) {
-  if (event.kind === 'ValueChange') {
-    event.key?.free?.();
-    event.value?.writer?.free?.();
   }
 }

@@ -1,9 +1,25 @@
 // SPDX-License-Identifier: MPL-2.0
-
-export * from './utils.js';
-export * from './configuration.js';
-export * from './lease.js';
-export * from './records.js';
-export * from './node.js';
-export * from './loader.js';
-export * from './watch.js';
+export { createClient, createNode } from './client.js';
+export { binaryCodec, jsonCodec } from './codecs.js';
+export { loadSdk } from './sdk.js';
+// Compatibility: existing 0.1.0 exports remain available.
+export {
+  DhtAdapter,
+  VeilidNode,
+  WatchRegistry,
+  createSdkLoader,
+  makeConfig,
+  browserLease,
+  coordinateBrowserLease,
+  SDK_VERSION,
+  bareKey,
+  keyPattern,
+  notify,
+  publicError,
+  publicPattern,
+  random,
+  same,
+  sleepDefault,
+  textOf,
+  transient,
+} from './advanced.js';

@@ -1,5 +1,7 @@
 # Architecture
 
+> For new integrations, see the [managed API guide](managed-api.md). This guide also documents the compatible 0.1.x advanced API.
+
 Consumer browser → runtime ES modules → vendored upstream SDK (JS/WASM) → Veilid network.
 
 - createSdkLoader: one memoized SDK initialization per loader, retry failed initialization.
