@@ -8,3 +8,7 @@ third_party/
 **/*.jpg
 **/*.ttf
 **/OFL.txt
+# Generated TypeScript build artifacts
+/dist/
+/tools/static-assets.mjs
+/tools/static-assets.d.mts
