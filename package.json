@@ -1,6 +1,6 @@
 {
   "name": "@felixsand/veilid-wasm-runtime",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Browser Veilid WASM lifecycle, managed DHT records, observation, private routes and messaging",
   "exports": {
