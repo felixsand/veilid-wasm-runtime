@@ -7,3 +7,5 @@ playwright-report/
 verification/
 .DS_Store
 /dist
+tools/static-assets.d.mts
+tools/static-assets.mjs
