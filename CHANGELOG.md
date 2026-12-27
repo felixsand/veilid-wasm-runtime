@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+### Fixed
+
+- Excluded compiler-generated static asset tooling from
+  Prettier formatting and Git source control.
+- Preserved generated tooling in the published npm package.
+- Resolved recurring formatting failures after build and
+  packaging operations.
+
 ## 0.4.0
 
 - Migrated first-party library and Node static asset helper to strict TypeScript; generate declarations from the implementation. Published consumers continue to use standard ESM JavaScript, with zero production dependencies.
