@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
-const validDelay = (ms) => Number.isInteger(ms) && ms > 0 && ms <= 0x7fffffff;
-function slotsFor(ranges) {
+import type {
+  SubkeyRanges,
+  ObservationSource,
+  ObservationOptions,
+  ObservedValue,
+  RecordObservation,
+  WatchChange,
+  Subscription,
+} from './types.js';
+type Lane = 'local' | 'network';
+type Entry<V> = { seq: number; writer: string; value: V };
+
+const validDelay = (ms: number) => Number.isInteger(ms) && ms > 0 && ms <= 0x7fffffff;
+function slotsFor(ranges: SubkeyRanges) {
   if (!Array.isArray(ranges) || !ranges.length)
     throw TypeError('Expected inclusive subkey ranges.');
-  const slots = new Set();
+  const slots = new Set<number>();
   for (const [a, b] of ranges) {
     if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < a || b >= 1024)
       throw RangeError('Invalid observation subkey range.');
@@ -14,8 +26,8 @@ function slotsFor(ranges) {
 
 /** Combine native watch notifications and bounded read recovery. No remote freshness
  * guarantee; application authentication/validation is an explicit acceptance hook. */
-export function observeRecord(
-  source,
+export function observeRecord<V>(
+  source: ObservationSource<V>,
   {
     subkeys = [[0, 0]],
     onChange,
@@ -25,8 +37,8 @@ export function observeRecord(
     localIntervalMs = 500,
     networkIntervalMs = 5000,
     batchSize = 8,
-  } = {},
-) {
+  }: ObservationOptions<V> = {} as ObservationOptions<V>,
+): RecordObservation {
   if (
     typeof source?.get !== 'function' ||
     typeof source?.subscribe !== 'function' ||
@@ -45,22 +57,22 @@ export function observeRecord(
     throw RangeError('Invalid observation recovery settings.');
   const slots = slotsFor(subkeys);
   const selected = new Set(slots);
-  const ranges = slots.reduce((out, slot) => {
+  const ranges = slots.reduce<SubkeyRanges>((out, slot) => {
     const last = out.at(-1);
     if (last && last[1] + 1 === slot) last[1] = slot;
     else out.push([slot, slot]);
     return out;
   }, []);
-  const seen = new Map(),
-    pending = new Set(),
+  const seen = new Map<number, number>(),
+    pending = new Set<Promise<unknown>>(),
     cursors = { local: 0, network: 0 };
-  const lanes = { local: null, network: null };
-  const timers = {};
-  const hints = new Set();
-  let subscription,
+  const lanes: Record<Lane, Promise<void> | null> = { local: null, network: null };
+  const timers: Partial<Record<Lane, ReturnType<typeof setTimeout>>> = {};
+  const hints = new Set<number>();
+  let subscription: Subscription | undefined,
     closed = false,
-    closing;
-  const report = (error) => {
+    closing: Promise<void> | undefined;
+  const report = (error: unknown) => {
     if (!closed) {
       try {
         Promise.resolve(onError(error)).catch(() => {});
@@ -69,7 +81,11 @@ export function observeRecord(
   };
   // No accepted sequence is advanced until decoding and application validation
   // succeed. Recheck after await so a slow stale read cannot supersede a push.
-  async function deliver(subkey, entry, origin) {
+  async function deliver(
+    subkey: number,
+    entry: Entry<V> | null,
+    origin: ObservedValue<V>['source'],
+  ) {
     if (
       closed ||
       !selected.has(subkey) ||
@@ -79,7 +95,7 @@ export function observeRecord(
       entry.seq <= (seen.get(subkey) ?? -1)
     )
       return;
-    const update = {
+    const update: ObservedValue<V> = {
       subkey,
       sequence: entry.seq,
       writer: entry.writer,
@@ -94,16 +110,16 @@ export function observeRecord(
       report(error);
     }
   }
-  const track = (task) => {
+  const track = <T>(task: Promise<T>): Promise<T> => {
     pending.add(task);
     void task.finally(() => pending.delete(task)).catch(() => {});
     return task;
   };
-  function cycle(origin) {
+  function cycle(origin: Lane): Promise<void> {
     if (closed) return Promise.resolve();
     if (lanes[origin]) return lanes[origin];
     clearTimeout(timers[origin]);
-    const batch = [];
+    const batch: number[] = [];
     // Prioritize hints, then rotate through the rest of the selected subkeys.
     if (origin === 'network') {
       for (const slot of hints) {
@@ -143,15 +159,15 @@ export function observeRecord(
     });
     return lanes[origin];
   }
-  function onWatch(event) {
+  function onWatch(event: WatchChange) {
     if (closed) return;
     const subkey = event.valueSubkey ?? event.subkeys?.[0]?.[0];
-    if (event.value && selected.has(subkey)) {
+    if (event.value && subkey !== undefined && selected.has(subkey)) {
       track(
         (async () => {
           try {
-            const { seq, writer, data } = event.value;
-            const value = source.decode ? await source.decode(subkey, data) : data;
+            const { seq, writer, data } = event.value!;
+            const value = source.decode ? await source.decode(subkey, data) : (data as V);
             await deliver(subkey, { seq, writer, value }, 'watch');
           } catch (error) {
             report(error);

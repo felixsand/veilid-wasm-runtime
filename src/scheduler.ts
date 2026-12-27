@@ -1,9 +1,36 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { OperationOptions, OperationPriority, SchedulerOptions } from './types.js';
+import { makeDeferred } from './internal.js';
 // A FIFO queue per record with optional bounded cross-record scheduling.
 // Lifecycle/mutation barriers are never overtaken by another operation on that record.
 const priorities = { foreground: 0, normal: 1, background: 2 };
+interface Job {
+  key: string;
+  operation: () => unknown;
+  priority: OperationPriority;
+  kind: NonNullable<OperationOptions['kind']>;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+  task: Promise<unknown>;
+}
+
 export class OperationScheduler {
-  constructor({ maxConcurrent = Infinity, foregroundBurst = 4, parallelLocalReads = false } = {}) {
+  declare maxConcurrent: number;
+  declare foregroundBurst: number;
+  declare parallelLocalReads: boolean;
+  queue: Job[];
+  running: Map<string, Set<Job['kind']>>;
+  tasks: Set<Promise<unknown>>;
+  active: number;
+  burst: number;
+  completed: number;
+  failed: number;
+  peak: number;
+  constructor({
+    maxConcurrent = Infinity,
+    foregroundBurst = 4,
+    parallelLocalReads = false,
+  }: SchedulerOptions = {}) {
     if (maxConcurrent !== Infinity && (!Number.isInteger(maxConcurrent) || maxConcurrent < 1))
       throw RangeError('maxConcurrent must be a positive integer or Infinity.');
     if (!Number.isInteger(foregroundBurst) || foregroundBurst < 1)
@@ -19,17 +46,25 @@ export class OperationScheduler {
     this.failed = 0;
     this.peak = 0;
   }
-  schedule(key, operation, { priority = 'normal', kind = 'exclusive' } = {}) {
+  schedule<T>(
+    key: string,
+    operation: () => T | Promise<T>,
+    { priority = 'normal', kind = 'exclusive' }: OperationOptions = {},
+  ): Promise<T> {
     if (!Object.hasOwn(priorities, priority) || !['exclusive', 'network', 'local'].includes(kind))
       return Promise.reject(TypeError('Invalid operation scheduling options.'));
     if (typeof operation !== 'function') return Promise.reject(TypeError('Expected operation.'));
-    let resolve, reject;
-    const task = new Promise((ok, fail) => {
-      resolve = ok;
-      reject = fail;
-    });
+    const { promise: task, resolve, reject } = makeDeferred<T>();
     this.tasks.add(task);
-    this.queue.push({ key, operation, priority, kind, resolve, reject, task });
+    this.queue.push({
+      key,
+      operation,
+      priority,
+      kind,
+      resolve: (value) => resolve(value as T),
+      reject,
+      task,
+    });
     this.pump();
     return task;
   }
@@ -38,7 +73,7 @@ export class OperationScheduler {
       // Only the first queued operation of a given key is eligible. A local
       // read may overlap an already-running network read/watch, never a write
       // or lifecycle operation, and never jump a queued barrier.
-      const heads = new Set();
+      const heads = new Set<string>();
       const eligible = this.queue.filter((job) => {
         if (heads.has(job.key)) return false;
         heads.add(job.key);
@@ -59,7 +94,7 @@ export class OperationScheduler {
       const job = this.burst >= this.foregroundBurst ? oldest : best;
       this.burst = job === oldest ? 0 : this.burst + 1;
       this.queue.splice(this.queue.indexOf(job), 1);
-      const running = this.running.get(job.key) ?? new Set();
+      const running = this.running.get(job.key) ?? new Set<Job['kind']>();
       running.add(job.kind);
       this.running.set(job.key, running);
       this.active++;

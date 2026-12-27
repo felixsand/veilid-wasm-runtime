@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { LeaseOptions, ReleaseLease } from './types.js';
 
 import { notify } from './utils.js';
-function tryLease(name, locks) {
-  return new Promise((resolve, reject) => {
+function tryLease(name: string, locks: LockManager): Promise<ReleaseLease | null> {
+  return new Promise<ReleaseLease | null>((resolve, reject) => {
     Promise.resolve(
       locks.request(name, { mode: 'exclusive', ifAvailable: true }, (lock) => {
         if (!lock) {
           resolve(null);
           return;
         }
-        return new Promise((release) => resolve(release));
+        return new Promise<void>((release) => resolve(release));
       }),
     ).catch(reject);
   });
@@ -19,8 +20,8 @@ function tryLease(name, locks) {
 // steal a Web Lock: a live WASM core may still own the persistent namespace.
 /** Acquire a same-origin Web Lock; null means unsupported, not exclusive ownership. */
 export async function browserLease(
-  name,
-  locks = globalThis.navigator?.locks,
+  name: string,
+  locks: LockManager | undefined = globalThis.navigator?.locks,
   {
     foreground = false,
     requestRelease,
@@ -28,7 +29,7 @@ export async function browserLease(
     waitMs = 5000,
     busyMessage = 'Another tab is using this browser connection.',
     waitMessage = 'Waiting for the other tab to release its connection…',
-  } = {},
+  }: LeaseOptions = {},
 ) {
   if (typeof locks?.request !== 'function') return null;
   const immediate = await tryLease(name, locks);
@@ -37,7 +38,7 @@ export async function browserLease(
   /** Invoke an optional callback, ignoring synchronous exceptions. */
   notify(onWait, waitMessage);
   const controller = new AbortController();
-  return new Promise((resolve, reject) => {
+  return new Promise<ReleaseLease | null>((resolve, reject) => {
     const timer = setTimeout(() => controller.abort(), waitMs);
     try {
       Promise.resolve(
@@ -47,7 +48,7 @@ export async function browserLease(
             reject(new Error(busyMessage));
             return;
           }
-          return new Promise((release) => resolve(release));
+          return new Promise<void>((release) => resolve(release));
         }),
       ).catch((e) => {
         clearTimeout(timer);
@@ -64,7 +65,10 @@ export async function browserLease(
 // not listen; their lock is respected and the user can close the old tab.
 /** Install lease coordination; return cleanup for the advisory broadcast channel. */
 export function coordinateBrowserLease(
-  network,
+  network: {
+    acquireLease: (name: string, options: LeaseOptions) => Promise<ReleaseLease | null>;
+    yieldIdleLease: (name: string) => Promise<boolean>;
+  },
   {
     locks = globalThis.navigator?.locks,
     Channel = typeof window !== 'undefined' ? globalThis.BroadcastChannel : undefined,
@@ -73,9 +77,17 @@ export function coordinateBrowserLease(
     canRequestRelease = () => true,
     busyMessage,
     waitMessage,
-  } = {},
+  }: {
+    locks?: LockManager;
+    Channel?: typeof BroadcastChannel;
+    waitMs?: number;
+    channelName: string;
+    canRequestRelease?: (name: string) => boolean;
+    busyMessage?: string;
+    waitMessage?: string;
+  },
 ) {
-  let channel;
+  let channel: BroadcastChannel | undefined;
   try {
     if (Channel) channel = new Channel(channelName);
   } catch {}

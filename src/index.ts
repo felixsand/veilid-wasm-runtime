@@ -26,3 +26,5 @@ export {
   textOf,
   transient,
 } from './advanced.js';
+
+export type * from './types.js';

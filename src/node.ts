@@ -1,16 +1,102 @@
 // SPDX-License-Identifier: MPL-2.0
 
-import { SDK_VERSION, sleepDefault, notify, publicError, transient, random } from './utils.js';
+import type {
+  VeilidRoutingContext,
+  VeilidStateAttachment,
+  VeilidUpdate,
+  AttachmentState,
+} from '../vendor/veilid_wasm.js';
+import type {
+  Sdk,
+  NodeOptions,
+  LeaseOptions,
+  ReleaseLease,
+  Progress,
+  ClientState,
+  ClientEventMap,
+  Configuration,
+  RuntimeDiagnostics,
+  OperationDiagnostics,
+} from './types.js';
+import {
+  SDK_VERSION,
+  sleepDefault,
+  notify,
+  publicError,
+  transient,
+  random,
+  peerCount,
+  errorProperty,
+} from './utils.js';
 import { makeConfig } from './configuration.js';
 import { createSdkLoader } from './loader.js';
 import { copyUpdate, releaseUpdate, EventHub } from './events.js';
+import { makeDeferred } from './internal.js';
 
 // The native core is global to the SDK module, not to this JS class.
-const owners = new WeakMap();
+const owners = new WeakMap<Sdk['veilidClient'], object>();
+const attachmentStates = new Set<AttachmentState>([
+  'Detached',
+  'Detaching',
+  'Attaching',
+  'AttachedWeak',
+  'AttachedFair',
+  'AttachedGood',
+  'AttachedStrong',
+  'AttachedFull',
+]);
+
+type Timing = { n: number; last: number; max: number; sum: number };
+type AdapterHooks = {
+  stats?: Record<string, number>;
+  getDiagnostics?: () => OperationDiagnostics;
+  retire?: () => Promise<void>;
+};
 /** Own startup, attachment readiness, routing context and lease release.
  * Applications supply namespace selection, configuration and session teardown.
  */
-export class VeilidNode {
+export class VeilidNode<A = unknown> {
+  declare loadSdk: () => Promise<Sdk>;
+  declare loadConfig: () => Promise<Configuration>;
+  declare acquireLease: (name: string, options: LeaseOptions) => Promise<ReleaseLease | null>;
+  declare sleep: (ms: number) => Promise<void>;
+  declare clock: () => number;
+  declare attachTimeout: number;
+  declare adapterFactory: (sdk: Sdk, ctx: VeilidRoutingContext) => A | null;
+  declare connectionLabel: string;
+  declare busyMessage: string;
+  declare coreEpoch: number;
+  declare state: ClientState;
+  declare lifecycleTail: Promise<void>;
+  declare events: EventHub;
+  declare role: string | null;
+  declare sid?: string;
+  declare lastAttachment: VeilidStateAttachment | null;
+  declare modeValue: string;
+  declare errors: number;
+  declare timings: Record<string, Timing>;
+  declare activeTimings: Map<{ name: string; start: number }, { name: string; start: number }>;
+  declare leaseRelease?: ReleaseLease | null;
+  declare stage?: string;
+  declare attachedAt?: number | null;
+  declare coreStartedAt?: number;
+  declare warmupMs?: number | null;
+  declare readyWake?: (() => void) | null;
+  declare attachmentRefresh?: Promise<void> | null;
+  declare sdk?: Sdk;
+  declare client?: Sdk['veilidClient'];
+  declare ctx?: VeilidRoutingContext | null;
+  declare dht?: A | null;
+  declare coreStopFailed?: boolean;
+  declare flowLimit?: number;
+  declare onMode?: (value: string) => void;
+  declare yielding?: Promise<unknown>;
+  declare lastFailure?: string | null;
+  declare starting?: Promise<void> | null;
+  declare leaseStatus?: string;
+  declare warmReuse?: number;
+  declare secretTail?: Promise<unknown>;
+
   constructor({
     loadSdk = createSdkLoader(),
     loadConfig = async () => ({}),
@@ -21,7 +107,7 @@ export class VeilidNode {
     adapterFactory = () => null,
     connectionLabel = 'Veilid',
     busyMessage = 'Another tab is using this browser connection.',
-  } = {}) {
+  }: NodeOptions<A> = {}) {
     Object.assign(this, {
       loadSdk,
       loadConfig,
@@ -45,16 +131,21 @@ export class VeilidNode {
     this.activeTimings = new Map();
   }
   /** Check whether the requested namespace differs from the active namespace. */
-  scopeChanged(role, sid) {
+  scopeChanged(_role: string, sid: string) {
     return this.sid !== sid;
   }
   /** Acquire the configured lease and return the namespace. */
-  async acquireNamespace(role, sid, options) {
+  async acquireNamespace(_role: string, sid: string, options: LeaseOptions) {
     this.leaseRelease = await this.acquireLease(sid, options);
     return sid;
   }
   /** Hook for producing the SDK configuration before startup. */
-  configure(client, namespace, overrides) {
+  configure(
+    client: Sdk['veilidClient'],
+    namespace: string,
+    overrides: Configuration,
+    _role?: string,
+  ) {
     return makeConfig(client, namespace, overrides);
   }
   /** Internal switch hook; call stopCore for independent shutdown. Overrides must not enqueue stopCore. */
@@ -62,7 +153,7 @@ export class VeilidNode {
     await this._shutdown();
   }
   /** Advisory release hook; base implementation never yields. */
-  async yieldIdleLease() {
+  async yieldIdleLease(_name?: string) {
     return false;
   }
   /** Hook invoked after the native context and adapter exist. */
@@ -70,7 +161,7 @@ export class VeilidNode {
     this.stage = 'warming connection';
   }
   /** Handle SDK events; overriding ValueChange requires explicit wrapper ownership. */
-  onUpdate(event) {
+  onUpdate(event: VeilidUpdate) {
     let snapshot;
     try {
       if (event.kind === 'Attachment') this.updateAttachment(event);
@@ -82,10 +173,13 @@ export class VeilidNode {
     }
     if (snapshot) this.events.emit(snapshot.kind, snapshot);
   }
-  on(kind, listener) {
+  on<K extends keyof ClientEventMap>(
+    kind: K,
+    listener: (event: ClientEventMap[K]) => void | Promise<void>,
+  ) {
     return this.events.on(kind, listener);
   }
-  updateAttachment(event) {
+  updateAttachment(event: VeilidStateAttachment) {
     this.lastAttachment = event;
     if (event.publicInternetReady === true) {
       this.attachedAt ??= this.clock();
@@ -97,9 +191,10 @@ export class VeilidNode {
   refreshAttachment() {
     if (this.attachmentRefresh) return this.attachmentRefresh;
     const epoch = this.coreEpoch;
-    if (!this.client || !this.ctx || this.state !== 'running') return Promise.resolve();
+    const client = this.client;
+    if (!client || !this.ctx || this.state !== 'running') return Promise.resolve();
     this.attachmentRefresh = (async () => {
-      const event = (await this.client.getState()).attachment;
+      const event = (await client.getState()).attachment;
       if (epoch === this.coreEpoch) this.onUpdate({ ...event, kind: 'Attachment' });
     })().finally(() => {
       this.attachmentRefresh = null;
@@ -107,7 +202,7 @@ export class VeilidNode {
     return this.attachmentRefresh;
   }
   /** Aggregate diagnostics only: avoid arbitrary timing labels, errors or identifiers. */
-  getDiagnostics() {
+  getDiagnostics(): RuntimeDiagnostics {
     const labels = [
       'browser lease',
       'SDK available',
@@ -121,7 +216,7 @@ export class VeilidNode {
       'WASM streaming initialize',
       'WASM resource transfer',
     ];
-    const timings = {};
+    const timings: RuntimeDiagnostics['timings'] = {};
     for (const label of labels) {
       const t = this.timings[label];
       if (t)
@@ -133,7 +228,8 @@ export class VeilidNode {
         };
     }
     const a = this.lastAttachment;
-    const counts = {};
+    const counts: Record<string, number> = {};
+    const adapter = this.dht as AdapterHooks | null | undefined;
     for (const k of [
       'attempts',
       'confirmed',
@@ -149,26 +245,30 @@ export class VeilidNode {
       'rootReplayConfirmed',
       'rootReplayDeferred',
     ]) {
-      const value = this.dht?.stats?.[k];
-      if (Number.isFinite(value)) counts[k] = value;
+      const value = adapter?.stats?.[k];
+      if (typeof value === 'number' && Number.isFinite(value)) counts[k] = value;
     }
     return {
       sdkVersion: SDK_VERSION,
       state: this.state,
       publicInternetReady:
         typeof a?.publicInternetReady === 'boolean' ? a.publicInternetReady : null,
-      livePeerCount: Number.isFinite(a?.livePeerCount) ? a.livePeerCount : null,
-      reliablePeerCount: Number.isFinite(a?.reliablePeerCount) ? a.reliablePeerCount : null,
+      attachmentState: a && attachmentStates.has(a.state) ? a.state : null,
+      livePeerCount: peerCount(a?.livePeerCount),
+      reliablePeerCount: peerCount(a?.reliablePeerCount),
       leaseHeld: !!this.leaseRelease,
       shutdownFailed: !!this.coreStopFailed,
-      maxConnections: Number.isFinite(this.flowLimit) ? this.flowLimit : null,
+      maxConnections:
+        typeof this.flowLimit === 'number' && Number.isFinite(this.flowLimit)
+          ? this.flowLimit
+          : null,
       timings,
-      operations: this.dht?.getDiagnostics?.() ?? null,
+      operations: adapter?.getDiagnostics?.() ?? null,
       writes: counts,
     };
   }
   /** Accumulate rounded timing statistics in milliseconds. */
-  recordTiming(name, ms) {
+  recordTiming(name: string, ms: number) {
     ms = Math.max(0, Math.round(ms));
     const t = this.timings[name] ?? { n: 0, last: 0, max: 0 };
     t.n++;
@@ -178,7 +278,7 @@ export class VeilidNode {
     this.timings[name] = t;
   }
   /** Execute an operation and record its elapsed time. */
-  async timed(name, fn) {
+  async timed<T>(name: string, fn: () => T | Promise<T>): Promise<T> {
     const start = this.clock(),
       token = { name, start };
     this.activeTimings.set(token, token);
@@ -189,7 +289,7 @@ export class VeilidNode {
       this.recordTiming(name, this.clock() - start);
     }
   }
-  mode(v) {
+  mode(v: string) {
     if (this.modeValue !== v) {
       this.modeValue = v;
       notify(this.onMode, v);
@@ -201,8 +301,12 @@ export class VeilidNode {
       ? `${a.state}, public Internet ${a.publicInternetReady ? 'ready' : 'not ready'}, ${a.livePeerCount ?? '?'} live peers, ${a.reliablePeerCount ?? '?'} reliable peers`
       : 'Network state unavailable.';
   }
+  private isRoutingReady(): boolean {
+    // Attachment callbacks may replace the snapshot during an awaited poll.
+    return this.lastAttachment?.publicInternetReady === true;
+  }
   /** Wait for public Internet routing readiness using attachment events and polling. */
-  async waitReady(progress) {
+  async waitReady(progress?: Progress) {
     const until = this.clock() + this.attachTimeout;
     const epoch = this.coreEpoch;
     const check = () => {
@@ -211,7 +315,7 @@ export class VeilidNode {
     };
     do {
       check();
-      const attachment = (await this.client.getState()).attachment;
+      const attachment = (await this.client!.getState()).attachment;
       check();
       this.lastAttachment = attachment;
       notify(
@@ -225,8 +329,7 @@ export class VeilidNode {
       }
       // Wake on the SDK attachment event rather than waiting for the next
       // poll. Keep a short polling fallback for missed events and fixtures.
-      let wake;
-      const changed = new Promise((resolve) => (wake = resolve));
+      const { promise: changed, resolve: wake } = makeDeferred<void>();
       this.readyWake = wake;
       try {
         await Promise.race([changed, this.sleep(300)]);
@@ -234,7 +337,7 @@ export class VeilidNode {
         if (this.readyWake === wake) this.readyWake = null;
       }
       check();
-      if (this.lastAttachment?.publicInternetReady === true) {
+      if (this.isRoutingReady()) {
         this.attachedAt ??= this.clock();
         return;
       }
@@ -244,15 +347,23 @@ export class VeilidNode {
     );
   }
   /** Start and attach the core, without waiting for public Internet routing readiness. */
-  _lifecycle(operation) {
+  _lifecycle(operation: () => Promise<void>) {
     const task = this.lifecycleTail.catch(() => {}).then(operation);
     this.lifecycleTail = task;
     return task;
   }
-  ensureCore(role, sid, options = {}) {
+  ensureCore(
+    role: string,
+    sid: string,
+    options: { foreground?: boolean; progress?: Progress } = {},
+  ) {
     return this._lifecycle(() => this._ensureCore(role, sid, options));
   }
-  async _ensureCore(role, sid, { foreground = false, progress } = {}) {
+  async _ensureCore(
+    role: string,
+    sid: string,
+    { foreground = false, progress }: { foreground?: boolean; progress?: Progress } = {},
+  ) {
     if (this.yielding) await this.yielding;
     if (this.coreStopFailed) await this._shutdown();
     if (this.ctx) {
@@ -270,7 +381,7 @@ export class VeilidNode {
     // request cannot race a rejected prewarm's shutdown.
     this.starting = (async () => {
       this.leaseStatus = 'acquiring';
-      const onWait = (message) => {
+      const onWait = (message: string) => {
         this.leaseStatus = 'waiting for another tab';
         this.stage = 'waiting for browser connection';
         notify(progress, message);
@@ -282,7 +393,9 @@ export class VeilidNode {
         });
       } catch (e) {
         this.leaseStatus =
-          e?.message === this.busyMessage ? 'blocked by another tab' : 'acquisition failed';
+          errorProperty(e, 'message') === this.busyMessage
+            ? 'blocked by another tab'
+            : 'acquisition failed';
         throw e;
       }
       this.leaseStatus = this.leaseRelease ? 'held' : 'unavailable (browser has no Web Locks)';
@@ -291,7 +404,7 @@ export class VeilidNode {
         this.timed('config fetch', () => this.loadConfig()),
       ]);
       this.sdk = sdk;
-      this.client = this.sdk.veilidClient;
+      const client = (this.client = sdk.veilidClient);
       if (
         this.client.versionString() !== SDK_VERSION ||
         this.client.features().includes('footgun-nodeid-target')
@@ -303,7 +416,7 @@ export class VeilidNode {
         throw Error('The SDK core is already running outside this node.');
       owners.set(this.client, this);
       await this.timed('platform initialize', () =>
-        this.client.initializeCore({
+        client.initializeCore({
           logging: { api: { enabled: false }, performance: { enabled: false } },
         }),
       );
@@ -311,12 +424,12 @@ export class VeilidNode {
       this.flowLimit = config.network.maxConnections;
       await this.timed('core startup', () => {
         const epoch = ++this.coreEpoch;
-        return this.client.startupCore((event) => {
+        return client.startupCore((event) => {
           if (epoch === this.coreEpoch && this.state !== 'stopping') this.onUpdate(event);
           else releaseUpdate(event);
         }, config);
       });
-      await this.timed('attach request', () => this.client.attach());
+      await this.timed('attach request', () => client.attach());
       // Stock 0.6.0 rejects Unsafe without a footgun feature. Retain the
       // SDK's default safe/PreferOrdered context. This
       // affects DHT RPC routing only; no direct NodeID/app messaging is used.
@@ -339,23 +452,29 @@ export class VeilidNode {
     await this.starting;
   }
   /** Ensure foreground startup and record warm reuse. */
-  async prepareCore(role, sid, progress) {
+  async prepareCore(role: string, sid: string, progress?: Progress) {
     const warmedCore = this.coreStartedAt;
     const wasWarming = !!(this.starting || this.ctx);
     await this.ensureCore(role, sid, { foreground: true, progress });
     if (wasWarming && warmedCore === this.coreStartedAt) this.warmReuse = (this.warmReuse ?? 0) + 1;
   }
   /** Wait for readiness and record warmup duration. */
-  async ready(progress) {
+  async ready(progress?: Progress) {
     await this.timed('routing readiness', () => this.waitReady(progress));
-    this.warmupMs = Math.max(0, (this.attachedAt ?? this.clock()) - this.coreStartedAt);
+    this.warmupMs = Math.max(0, (this.attachedAt ?? this.clock()) - this.coreStartedAt!);
   }
   /** Start in foreground, then wait for routing readiness. */
-  async init(role, sid, progress) {
+  async init(role: string, sid: string, progress?: Progress) {
     await this.prepareCore(role, sid, progress);
     await this.ready(progress);
   }
-  async retry(task, progress, label, attempts = 4, active = () => true) {
+  async retry<T>(
+    task: () => T | Promise<T>,
+    progress: Progress | undefined,
+    label: string,
+    attempts = 4,
+    active = () => true,
+  ): Promise<T> {
     this.stage = label;
     notify(progress, label + '…');
     for (let i = 0; ; i++) {
@@ -372,9 +491,9 @@ export class VeilidNode {
     }
   }
   /** Load a JSON value from the SDK user-secret store or return null. */
-  async loadSecret(key) {
+  async loadSecret<T = unknown>(key: string): Promise<T | null> {
     if (this.state !== 'running') throw Error('Veilid core is not running.');
-    const client = this.client;
+    const client = this.client!;
     const task = (this.secretTail ?? Promise.resolve())
       .catch(() => {})
       .then(() => client.loadUserSecret(key));
@@ -383,10 +502,10 @@ export class VeilidNode {
     return v ? JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(v)) : null;
   }
   /** Serialize and save a JSON value through the SDK user-secret store. */
-  async saveSecret(key, value) {
+  async saveSecret(key: string, value: unknown) {
     if (this.state !== 'running') throw Error('Veilid core is not running.');
     const bytes = new TextEncoder().encode(JSON.stringify(value)),
-      client = this.client;
+      client = this.client!;
     const task = (this.secretTail ?? Promise.resolve())
       .catch(() => {})
       .then(() => client.saveUserSecret(key, bytes));
@@ -407,7 +526,8 @@ export class VeilidNode {
       if (this.client && owners.get(this.client) === this) {
         await this.secretTail?.catch(() => {});
         await this.attachmentRefresh?.catch(() => {});
-        if (typeof this.dht?.retire === 'function') await this.dht.retire();
+        const adapter = this.dht as AdapterHooks | null | undefined;
+        if (typeof adapter?.retire === 'function') await adapter.retire();
         if (!this.client.isShutdown()) await this.client.shutdownCore();
       }
     } catch (e) {

@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { WatchStatus } from './types.js';
 
 /** Session-scoped watch intent and registration ownership.
  * A lost registration remains in-flight until it settles. Close invalidates
  * ownership immediately; callers must stop the core before reusing a namespace
  * if native operations remain outstanding.
  */
-export class WatchRegistry extends Map {
+export class WatchRegistry extends Map<string, WatchStatus> {
+  declare clock: () => number;
+  declare retryMs: number;
+  declare maxRetryMs: number;
+  declare stableMs: number;
+  closed: boolean;
+  pending: Map<string, WatchStatus>;
+  retries: Map<string, { count: number; at: number }>;
+  losses: Map<string, number>;
   constructor({
     clock = () => Date.now(),
     retryMs = 1000,
@@ -20,7 +29,7 @@ export class WatchRegistry extends Map {
     this.losses = new Map();
   }
   /** Check whether a registration may start without overlap or backoff. */
-  canRegister(key) {
+  canRegister(key: string) {
     return (
       !this.closed &&
       !this.has(key) &&
@@ -29,9 +38,13 @@ export class WatchRegistry extends Map {
     );
   }
   /** Start one registration and return its status, or undefined if ineligible. */
-  register(key, register, onError = () => {}) {
+  register(
+    key: string,
+    register: () => boolean | Promise<boolean>,
+    onError: (error: unknown) => void = () => {},
+  ) {
     if (!this.canRegister(key)) return;
-    const status = { task: null, at: this.clock() };
+    const status: WatchStatus = { task: null, at: this.clock() };
     this.set(key, status);
     this.pending.set(key, status);
     const remove = () => {
@@ -63,7 +76,7 @@ export class WatchRegistry extends Map {
   }
   // The first loss can immediately repair; a pending call cannot overlap.
   /** Mark a registration lost without allowing overlapping pending calls. */
-  lose(key) {
+  lose(key: string) {
     const status = this.get(key);
     super.delete(key);
     if (!status || this.closed) return;
@@ -75,7 +88,7 @@ export class WatchRegistry extends Map {
         at: this.clock() + Math.min(this.maxRetryMs, this.retryMs * 2 ** Math.min(count - 2, 10)),
       });
   }
-  delete(key) {
+  delete(key: string) {
     const existed = this.has(key);
     this.lose(key);
     return existed;

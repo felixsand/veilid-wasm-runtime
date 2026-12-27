@@ -1,8 +1,18 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { SubkeyRanges, ValueChange, WatchChange, Subscription } from './types.js';
+type WatchListener = (event: WatchChange) => void | Promise<void>;
+type Entry = {
+  key: string;
+  listeners: Set<{ ranges: SubkeyRanges; listener: WatchListener }>;
+  tail: Promise<unknown>;
+  attempts: number;
+  timer?: ReturnType<typeof setTimeout> | null;
+  requested?: boolean;
+};
 
-function union(ranges) {
-  const sorted = ranges.map(([a, b]) => [a, b]).sort((a, b) => a[0] - b[0]);
-  const result = [];
+function union(ranges: SubkeyRanges): SubkeyRanges {
+  const sorted = ranges.map(([a, b]): [number, number] => [a, b]).sort((a, b) => a[0] - b[0]);
+  const result: SubkeyRanges = [];
   for (const range of sorted) {
     const last = result.at(-1);
     if (last && last[1] + 1 >= range[0]) last[1] = Math.max(last[1], range[1]);
@@ -15,15 +25,23 @@ function union(ranges) {
  * Desired registration is local; upstream reconciles with the network asynchronously.
  */
 export class SubscriptionManager {
-  #entries = new Map();
+  #entries = new Map<string, Entry>();
+  declare register: (key: string, ranges: SubkeyRanges) => Promise<boolean>;
+  declare cancel: (key: string) => Promise<unknown>;
+  declare retryMs: number;
+  declare maxRetryMs: number;
   #closed = false;
-  constructor(register, cancel, { retryMs = 1000, maxRetryMs = 30000 } = {}) {
+  constructor(
+    register: SubscriptionManager['register'],
+    cancel: SubscriptionManager['cancel'],
+    { retryMs = 1000, maxRetryMs = 30000 } = {},
+  ) {
     this.register = register;
     this.cancel = cancel;
     this.retryMs = retryMs;
     this.maxRetryMs = maxRetryMs;
   }
-  #entry(key) {
+  #entry(key: string) {
     let entry = this.#entries.get(key);
     if (!entry) {
       entry = { key, listeners: new Set(), tail: Promise.resolve(), attempts: 0 };
@@ -31,12 +49,12 @@ export class SubscriptionManager {
     }
     return entry;
   }
-  #queue(entry, operation) {
+  #queue<T>(entry: Entry, operation: () => T | Promise<T>): Promise<T> {
     const task = entry.tail.catch(() => {}).then(operation);
     entry.tail = task;
     return task;
   }
-  #schedule(entry) {
+  #schedule(entry: Entry) {
     if (this.#closed || entry.timer || !entry.listeners.size) return;
     const delay = Math.min(this.maxRetryMs, this.retryMs * 2 ** Math.min(entry.attempts++, 10));
     entry.timer = setTimeout(() => {
@@ -44,9 +62,9 @@ export class SubscriptionManager {
       void this.#sync(entry).catch(() => {});
     }, delay);
   }
-  #sync(entry) {
+  #sync(entry: Entry) {
     return this.#queue(entry, async () => {
-      clearTimeout(entry.timer);
+      clearTimeout(entry.timer ?? undefined);
       entry.timer = null;
       if (this.#closed || !entry.listeners.size) {
         if (entry.requested) await this.cancel(entry.key);
@@ -68,7 +86,11 @@ export class SubscriptionManager {
       }
     });
   }
-  async subscribe(key, ranges, listener) {
+  async subscribe(
+    key: string,
+    ranges: SubkeyRanges,
+    listener: WatchListener,
+  ): Promise<Subscription> {
     if (this.#closed) throw Error('Subscriptions are closed.');
     const entry = this.#entry(key);
     const item = { ranges, listener };
@@ -82,7 +104,7 @@ export class SubscriptionManager {
       },
     };
   }
-  update(event) {
+  update(event: ValueChange) {
     if (this.#closed) return;
     const entry = this.#entries.get(event.key);
     if (!entry) return;
@@ -120,7 +142,7 @@ export class SubscriptionManager {
       [...this.#entries.values()].filter((e) => e.listeners.size).map((e) => this.#sync(e)),
     );
   }
-  async closeRecord(key) {
+  async closeRecord(key: string) {
     const entry = this.#entries.get(key);
     if (!entry) return;
     entry.listeners.clear();

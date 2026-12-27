@@ -4,7 +4,7 @@ Use HTTPS for production and loopback HTTP for development. Serve JavaScript as 
 
 ## Static hosting without a bundler
 
-The Node-only `@felixsand/veilid-wasm-runtime/static-assets` entry exposes packageVeilidAssets. It reads the pinned SDK and runtime, rewrites JS module specifiers and the default WASM URL, and emits all runtime dependencies through your callback. It does not modify WASM bytes or the source vendor directory.
+The Node-only `@felixsand/veilid-wasm-runtime/static-assets` entry exposes packageVeilidAssets. It reads the pinned SDK and compiled runtime (build first if working from a source checkout), rewrites JS module specifiers and the default WASM URL, and emits all runtime dependencies through your callback. It does not modify WASM bytes or the source vendor directory.
 
 ```js
 import { packageVeilidAssets } from '@felixsand/veilid-wasm-runtime/static-assets';

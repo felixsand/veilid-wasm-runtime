@@ -1,25 +1,42 @@
 // SPDX-License-Identifier: MPL-2.0
-import { same, textOf } from './utils.js';
+import type { VeilidRoutingContext, RecordKey } from '../vendor/veilid_wasm.js';
+import type { DhtAdapter } from './records.js';
+import type { WriteResult, WriteOptions, SubkeyRanges } from './types.js';
+import { same, textOf, errorProperty } from './utils.js';
 
-const unknown = (reason, error) => ({
+const unknown = (reason: string, error?: unknown): WriteResult => ({
   status: 'unconfirmed',
   confirmation: 'none',
   reason,
-  ...(error && typeof error.kind === 'string' ? { sdkErrorKind: error.kind } : {}),
+  ...(typeof errorProperty(error, 'kind') === 'string'
+    ? { sdkErrorKind: errorProperty(error, 'kind') as string }
+    : {}),
 });
-const conflict = (reason) => ({ status: 'conflict', confirmation: 'none', reason });
-const failed = (reason, error) => ({
+const conflict = (reason: string): WriteResult => ({
+  status: 'conflict',
+  confirmation: 'none',
+  reason,
+});
+const failed = (reason: string, error?: unknown): WriteResult => ({
   status: 'failed',
   confirmation: 'none',
   reason,
-  ...(error && typeof error.kind === 'string' ? { sdkErrorKind: error.kind } : {}),
+  ...(typeof errorProperty(error, 'kind') === 'string'
+    ? { sdkErrorKind: errorProperty(error, 'kind') as string }
+    : {}),
 });
 
 /** Observe exact locally installed bytes, writer, sequence and pending state.
  * Local inspect includes active writes as well as offline work in Veilid 0.6.0.
  */
-async function observe(ctx, key, subkey, data, writer) {
-  const ranges = [[subkey, subkey]];
+async function observe(
+  ctx: VeilidRoutingContext,
+  key: RecordKey,
+  subkey: number,
+  data: Uint8Array,
+  writer: string,
+) {
+  const ranges: SubkeyRanges = [[subkey, subkey]];
   const before = await ctx.inspectDHTRecord(key, ranges, 'Local');
   if (!Array.isArray(before.offlineSubkeys)) throw Error('Missing local pending evidence.');
   const sequence = before.localSeqs?.[0];
@@ -28,7 +45,10 @@ async function observe(ctx, key, subkey, data, writer) {
   const value = await ctx.getDHTValue(key, subkey, false);
   let exact = false;
   try {
-    exact = value?.seq === sequence && same(value.data, data) && textOf(value.writer) === writer;
+    exact =
+      value?.seq === sequence &&
+      same(value?.data, data) === true &&
+      textOf(value?.writer) === writer;
   } finally {
     value?.writer?.free?.();
   }
@@ -42,7 +62,14 @@ async function observe(ctx, key, subkey, data, writer) {
 }
 
 /** A conservative write result; no fanout receipt exists in the WASM API. */
-export async function writeBytes(adapter, key, subkey, bytes, writer, options = {}) {
+export async function writeBytes<V, K>(
+  adapter: DhtAdapter<V, K>,
+  key: string,
+  subkey: number,
+  bytes: Uint8Array,
+  writer: string,
+  options: WriteOptions = {},
+): Promise<WriteResult> {
   const { allowOffline = false, confirmation = 'local', timeoutMs = 0 } = options;
   if (confirmation !== 'local')
     throw Error('Independent network confirmation is not supported by Veilid WASM 0.6.0.');
@@ -74,7 +101,7 @@ export async function writeBytes(adapter, key, subkey, bytes, writer, options = 
     // Do not silently overwrite an outstanding queued write, including a different writer.
     if (before.pending && !before.exact) return conflict('different-pending-value');
     const recovering = before.pending && before.exact;
-    const minSeqnum = Number.isInteger(before.sequence) ? before.sequence + 1 : 0;
+    const minSeqnum = Number.isInteger(before.sequence) ? before.sequence! + 1 : 0;
     if (!recovering && minSeqnum > (adapter.client.VALUE_SEQ_NUM_MAX ?? 0xfffffffe))
       return failed('sequence-exhausted');
     let writeError;
@@ -94,7 +121,7 @@ export async function writeBytes(adapter, key, subkey, bytes, writer, options = 
         rival?.writer?.free?.();
       }
     }
-    const accepted = (observed) =>
+    const accepted = (observed: Awaited<ReturnType<typeof observe>>) =>
       observed.exact &&
       (recovering ? observed.sequence === before.sequence : observed.sequence === minSeqnum);
     let observed;
@@ -116,13 +143,13 @@ export async function writeBytes(adapter, key, subkey, bytes, writer, options = 
       return {
         status: 'queued',
         confirmation: 'local',
-        sequence: observed.sequence,
+        sequence: observed.sequence!,
         pending: true,
       };
     return {
       status: 'settled',
       confirmation: 'local',
-      sequence: observed.sequence,
+      sequence: observed.sequence!,
       pending: false,
       evidence: recovering ? 'observed-after-queue' : 'fresh-local-installation',
     };

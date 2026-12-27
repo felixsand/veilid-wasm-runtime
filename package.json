@@ -1,12 +1,12 @@
 {
   "name": "@felixsand/veilid-wasm-runtime",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "Browser Veilid WASM lifecycle, managed DHT records, observation, private routes and messaging",
   "exports": {
     ".": {
-      "types": "./src/index.d.ts",
-      "import": "./src/index.js"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
     },
     "./static-assets": {
       "types": "./tools/static-assets.d.mts",
@@ -15,16 +15,18 @@
     "./package.json": "./package.json",
     "./vendor/*": "./vendor/*",
     "./advanced": {
-      "types": "./src/advanced.d.ts",
-      "import": "./src/advanced.js"
+      "types": "./dist/advanced.d.ts",
+      "import": "./dist/advanced.js"
     },
     "./sdk": {
-      "types": "./src/sdk.d.ts",
-      "import": "./src/sdk.js"
+      "types": "./dist/sdk.d.ts",
+      "import": "./dist/sdk.js"
     }
   },
   "files": [
     "src",
+    "dist",
+    "tools/static-assets.mts",
     "vendor",
     "tools/static-assets.mjs",
     "tools/static-assets.d.mts",
@@ -55,33 +57,38 @@
     "node": "^24.0.0 || ^26.0.0"
   },
   "scripts": {
-    "test": "node --test tests/*.test.mjs",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "audit": "npm audit --audit-level=low",
-    "verify": "npm run format:check && npm test && npm run test:package && npm run test:browser && npm run audit",
+    "verify": "npm run format:check && npm run typecheck && npm test && node tools/package-contract.mjs && node tools/browser-contract.mjs && npm run audit",
     "build:sdk": "bash tools/build_veilid_upstream.sh",
     "deps:outdated": "npm outdated",
-    "test:browser": "node tools/browser-contract.mjs",
-    "format": "prettier --write src tests tools/*.mjs examples/*.mjs tools/*.d.mts examples/*.html examples/*.mts",
-    "format:check": "prettier --check src tests tools/*.mjs examples/*.mjs tools/*.d.mts examples/*.html examples/*.mts",
-    "example": "node examples/serve.mjs",
-    "example:watch": "node examples/watch-registry.mjs",
-    "test:package": "node tools/package-contract.mjs",
-    "example:network": "node examples/serve.mjs --network",
-    "test:network": "node tools/network-contract.mjs",
+    "test:browser": "npm run build && node tools/browser-contract.mjs",
+    "format": "prettier --write src tests tools/*.mjs tools/*.mts examples/*.mjs examples/*.html examples/*.mts tsconfig*.json",
+    "format:check": "prettier --check src tests tools/*.mjs tools/*.mts examples/*.mjs examples/*.html examples/*.mts tsconfig*.json",
+    "example": "npm run build && node examples/serve.mjs",
+    "example:watch": "npm run build && node examples/watch-registry.mjs",
+    "test:package": "npm run build && node tools/package-contract.mjs",
+    "example:network": "npm run build && node examples/serve.mjs --network",
+    "test:network": "npm run build && node tools/network-contract.mjs",
     "test:licenses": "node --test tests/rust-licenses.test.mjs",
     "prepublishOnly": "npm run verify",
     "licenses:consolidate": "node tools/consolidate-licenses.mjs",
-    "test:managed-network": "node tools/managed-network-contract.mjs"
+    "test:managed-network": "npm run build && node tools/managed-network-contract.mjs",
+    "build": "tsc -p tsconfig.json && tsc -p tsconfig.tools.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tools.json --noEmit",
+    "prepack": "npm run build"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/felixsand/veilid-wasm-runtime.git"
   },
   "devDependencies": {
+    "@types/node": "26.6.12",
     "playwright": "1.66.1",
-    "prettier": "3.10.3"
+    "prettier": "3.10.3",
+    "typescript": "7.1.2"
   },
-  "types": "./src/index.d.ts",
+  "types": "./dist/index.d.ts",
   "license": "MPL-2.0",
   "homepage": "https://github.com/felixsand/veilid-wasm-runtime#readme",
   "bugs": {

@@ -1,11 +1,23 @@
 // SPDX-License-Identifier: MPL-2.0
-function bytes(value) {
+import type { RouteId } from '../vendor/veilid_wasm.js';
+import type { VeilidNode } from './node.js';
+import type { ManagedClient, LocalRoute, RemoteRoute, PrivateRouteRetryOptions } from './types.js';
+import { errorProperty } from './utils.js';
+
+type Route = LocalRoute | RemoteRoute;
+type RouteEntry = { id: string; valid: boolean; kind: Route['kind']; handle?: Route };
+type Run = <T>(fn: () => T | Promise<T>) => Promise<T>;
+type Services = Pick<ManagedClient<unknown, unknown>, 'routes' | 'messages'> & {
+  cancelAllocations(): void;
+  close(): Promise<void>;
+};
+function bytes(value: Uint8Array) {
   if (!(value instanceof Uint8Array)) throw TypeError('Expected Uint8Array.');
   return new Uint8Array(value);
 }
 
 /** Limit retries to explicitly retryable SDK errors, not arbitrary failure text. */
-function retryPolicy(options = {}) {
+function retryPolicy(options: PrivateRouteRetryOptions = {}) {
   const { maxAttempts = 5, initialDelayMs = 1000, maxDelayMs = 8000 } = options;
   if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 10)
     throw RangeError('maxAttempts must be an integer from 1 to 10.');
@@ -16,9 +28,9 @@ function retryPolicy(options = {}) {
 }
 
 /** Wait between attempts without keeping shutdown waiting for a retry timer. */
-function retryDelay(ms, signal) {
+function retryDelay(ms: number, signal: AbortSignal) {
   signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
+  return new Promise<void>((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);
       reject(signal.reason);
@@ -32,38 +44,40 @@ function retryDelay(ms, signal) {
 }
 
 /** Session-owned private route handles and byte-oriented messaging. */
-export function createRouteServices(node, run) {
-  const entries = new Map();
+export function createRouteServices(node: VeilidNode, run: Run): Services {
+  const entries = new Map<string, RouteEntry>();
   const allocation = new AbortController();
-  const messageBytes = (value) => {
+  const messageBytes = (value: Uint8Array) => {
     const data = bytes(value);
     if (data.length > 32768) throw RangeError('Message exceeds 32768 bytes.');
     return data;
   };
-  let handler,
+  let handler: Parameters<Services['messages']['onCall']>[0] | null = null,
     closed = false;
-  function nativeId(id, fn) {
-    const parsed = node.sdk.RouteId.parse(id);
+  function nativeId<T>(id: string, fn: (id: RouteId) => T): T {
+    const parsed = node.sdk!.RouteId.parse(id);
     try {
       return fn(parsed);
     } finally {
       parsed.free();
     }
   }
-  async function release(entry) {
+  async function release(entry: RouteEntry) {
     if (!entry.valid) return;
-    nativeId(entry.id, (id) => node.client.releasePrivateRoute(id));
+    nativeId(entry.id, (id) => node.client!.releasePrivateRoute(id));
     entry.valid = false;
     entries.delete(entry.id);
   }
-  function add(id, kind, blob) {
+  function add(id: string, kind: 'local', blob: Uint8Array): LocalRoute;
+  function add(id: string, kind: 'remote'): RemoteRoute;
+  function add(id: string, kind: Route['kind'], blob?: Uint8Array): Route {
     const existing = entries.get(id);
     if (existing) {
       if (existing.kind !== kind)
         throw Error('Route identity already belongs to a different route kind.');
-      return existing.handle;
+      return existing.handle!;
     }
-    const entry = { id, valid: true, kind };
+    const entry: RouteEntry = { id, valid: true, kind };
     const handle = Object.freeze({
       id,
       kind,
@@ -80,9 +94,10 @@ export function createRouteServices(node, run) {
         : {}),
       release: () => (entry.valid ? run(() => release(entry)) : Promise.resolve()),
     });
-    entry.handle = handle;
+    // A local allocation supplies a blob; a remote import never does.
+    entry.handle = handle as Route;
     entries.set(id, entry);
-    return handle;
+    return entry.handle;
   }
   const offRoute = node.on('RouteChange', (event) => {
     for (const id of [...event.deadRoutes, ...event.deadRemoteRoutes]) {
@@ -96,21 +111,23 @@ export function createRouteServices(node, run) {
   const offCall = node.on('AppCall', (event) => {
     if (!handler) return;
     let used = false;
-    const reply = (value) => {
+    const reply = (value: Uint8Array) => {
       if (used) return Promise.reject(Error('Call reply already attempted.'));
       used = true;
-      return run(() => node.client.appCallReply(event.callId, messageBytes(value)));
+      return run(() => node.client!.appCallReply(event.callId, messageBytes(value)));
     };
     return handler(event, reply);
   });
-  function target(route, method, data) {
+  function target(route: RemoteRoute, method: 'appMessage', data: Uint8Array): Promise<void>;
+  function target(route: RemoteRoute, method: 'appCall', data: Uint8Array): Promise<Uint8Array>;
+  function target(route: RemoteRoute, method: 'appMessage' | 'appCall', data: Uint8Array) {
     return run(async () => {
       const entry = entries.get(route?.id);
       if (!entry?.valid || entry.handle !== route || entry.kind !== 'remote')
         throw Error('Expected a valid remote route from this session.');
-      const id = node.sdk.RouteId.parse(entry.id);
+      const id = node.sdk!.RouteId.parse(entry.id);
       try {
-        return await node.ctx[method]({ RouteId: id }, messageBytes(data));
+        return await node.ctx![method]({ RouteId: id }, messageBytes(data));
       } finally {
         id.free();
       }
@@ -127,13 +144,14 @@ export function createRouteServices(node, run) {
             let result;
             try {
               result = spec
-                ? await node.client.newCustomPrivateRoute(spec)
-                : await node.client.newPrivateRoute();
+                ? await node.client!.newCustomPrivateRoute(spec)
+                : await node.client!.newPrivateRoute();
             } catch (error) {
               signal.throwIfAborted();
               // Veilid releases a candidate whose reachability test fails before
               // returning TryAgain. No route handle exists for us to release.
-              if (error?.kind !== 'TryAgain' || attempt >= maxAttempts) throw error;
+              if (errorProperty(error, 'kind') !== 'TryAgain' || attempt >= maxAttempts)
+                throw error;
               await retryDelay(Math.min(maxDelayMs, initialDelayMs * 2 ** (attempt - 1)), signal);
               continue;
             }
@@ -150,7 +168,7 @@ export function createRouteServices(node, run) {
         }),
       import: (blob) =>
         run(() => {
-          const id = node.client.importRemotePrivateRoute(bytes(blob));
+          const id = node.client!.importRemotePrivateRoute(bytes(blob));
           try {
             return add(id.toString(), 'remote');
           } finally {

@@ -8,7 +8,7 @@
     makeConfig,
     createClient,
     jsonCodec,
-  } from '../src/index.js';
+  } from '../dist/index.js';
   import * as sdk from '../vendor/veilid_wasm.js';
   const out = document.querySelector('#result');
   try {
@@ -45,6 +45,23 @@
     });
     try {
       await managed.start({ waitFor: 'attached' });
+      const member = await managed.records.createMember();
+      if (!member.writer.startsWith('VLD0:') || !member.publicKey.startsWith('VLD0:'))
+        throw Error('Member credential generation failed');
+      const shared = await managed.records.create({
+        schema: { ownerSubkeys: 1, members: [{ publicKey: member.publicKey, subkeys: 1 }] },
+      });
+      const sharedKey = shared.key;
+      const ownerWrite = await shared.set(0, { revision: 1 }, { allowOffline: true });
+      if (ownerWrite.status !== 'queued') throw Error('Owner write failed');
+      await shared.close();
+      const memberRecord = await managed.records.open(sharedKey, { writer: member.writer });
+      const memberWrite = await memberRecord.set(1, { revision: 2 }, { allowOffline: true });
+      if (memberWrite.status !== 'queued') throw Error('Member write failed');
+      const ownerRead = await memberRecord.get(0, { force: false });
+      if (ownerRead?.value.revision !== 1) throw Error('Owner data not preserved');
+      await memberRecord.close();
+      await managed.refreshAttachment();
       const r = await managed.records.create();
       const result = await r.set(
         0,

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0
+
+- Migrated first-party library and Node static asset helper to strict TypeScript; generate declarations from the implementation. Published consumers continue to use standard ESM JavaScript, with zero production dependencies.
+- Normalize decimal-string and numeric peer counts, retaining zero and reporting invalid or unavailable values as null. Expose an allowlisted attachment state and managed explicit attachment refresh.
+- Add generic `records.createMember()` and advanced `DhtAdapter.createMember()` for local member credential generation with native wrapper cleanup.
+- Emit the compiled browser module graph, retaining the pinned SDK/WASM and existing public package entry points.
+- Extend installed-package JavaScript/TypeScript consumer checks and real offline native member-record tests.
+
 ## 0.3.0
 
 - Configurable DHT operation scheduling: bounded cross-record concurrency, priority with fairness, opt-in overlapping cache reads during network read/watch.

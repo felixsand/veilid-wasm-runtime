@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { BrowserWake } from './types.js';
 /** Opt-in browser wake notifications. No automatic attachment or core restart. */
 export function watchBrowserLifecycle(
-  onWake,
-  { window: win = globalThis.window, document: doc = globalThis.document, debounceMs = 50 } = {},
+  onWake: (event: BrowserWake) => void | Promise<void>,
+  {
+    window: win = globalThis.window,
+    document: doc = globalThis.document,
+    debounceMs = 50,
+  }: { window?: Window; document?: Document; debounceMs?: number } = {},
 ) {
   if (typeof onWake !== 'function') throw TypeError('Expected wake callback.');
   if (!Number.isInteger(debounceMs) || debounceMs < 0 || debounceMs > 0x7fffffff)
     throw RangeError('Invalid wake debounce.');
-  let timer,
+  let timer: ReturnType<typeof setTimeout> | undefined,
     closed = false;
-  const reasons = new Set();
-  const wake = (reason) => {
+  const reasons = new Set<BrowserWake['reasons'][number]>();
+  const wake = (reason: BrowserWake['reasons'][number]) => {
     if (closed) return;
     reasons.add(reason);
     if (timer !== undefined) return;

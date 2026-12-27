@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createClient, jsonCodec, SDK_VERSION } from '../src/index.js';
-import { writeBytes } from '../src/write-result.js';
-import { SubscriptionManager } from '../src/subscriptions.js';
-import { copyUpdate, releaseUpdate } from '../src/events.js';
+import { createClient, jsonCodec, SDK_VERSION } from '../dist/index.js';
+import { writeBytes } from '../dist/write-result.js';
+import { SubscriptionManager } from '../dist/subscriptions.js';
+import { copyUpdate, releaseUpdate } from '../dist/events.js';
 import { newVeilidAPIError } from '../vendor/veilid_errors.js';
 
 const key = 'VLD0:' + 'A'.repeat(43) + ':' + 'B'.repeat(43);
@@ -660,4 +660,41 @@ test('managed browser wake refreshes attachment once per in-flight wake, removes
     if (originalDocument) Object.defineProperty(globalThis, 'document', originalDocument);
     else delete globalThis.document;
   }
+});
+
+test('managed member credentials are generated locally, native objects freed and lifecycle respected', async () => {
+  const f = coreFixture();
+  const pub = wrapper(publicWriter);
+  const generated = wrapper(writer);
+  const pair = { ...wrapper(writer), key: pub };
+  const crypto = { ...wrapper('crypto'), generateKeyPair: () => generated };
+  f.sdk.veilidClient.getCrypto = () => crypto;
+  f.sdk.KeyPair = {
+    parse: (value) => {
+      assert.equal(value, writer);
+      return pair;
+    },
+  };
+  const client = createClient({ loadSdk: async () => f.sdk, lease: 'none' });
+  await assert.rejects(client.records.createMember(), /not running/);
+  await client.start({ waitFor: 'attached' });
+  try {
+    assert.deepEqual(await client.records.createMember(), { writer, publicKey: publicWriter });
+    for (const item of [pub, generated, pair, crypto]) assert.equal(item.freed, true);
+    assert.equal(client.getDiagnostics().managed.records, 0);
+    let reads = 0;
+    f.sdk.veilidClient.getState = async () => {
+      reads++;
+      return { attachment: { state: 'AttachedFair', livePeerCount: '12', reliablePeerCount: '0' } };
+    };
+    await Promise.all([client.refreshAttachment(), client.refreshAttachment()]);
+    assert.equal(reads, 1);
+    assert.equal(client.getDiagnostics().livePeerCount, 12);
+    assert.equal(client.getDiagnostics().reliablePeerCount, 0);
+    assert.equal(client.getDiagnostics().attachmentState, 'AttachedFair');
+  } finally {
+    await client.stop();
+  }
+  await assert.rejects(client.records.createMember(), /not running/);
+  await assert.rejects(client.refreshAttachment(), /not running/);
 });

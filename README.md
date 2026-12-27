@@ -50,7 +50,14 @@ try {
 
 See the [managed API guide](docs/managed-api.md) for read-only access, subscriptions, write statuses, private routes, messaging and SDK escape hatches. The original 0.1.0 APIs remain supported at the root and through the advanced entry point. The managed API is not a wrapper for every upstream SDK feature. JSON is not application-layer encryption. Keep read capabilities, writer keys and route blobs private.
 
-## New in 0.3.0
+## New in 0.4.0
+
+- Strict TypeScript implementation with generated declarations and standard ESM JavaScript. No compiler, build step or added dependency is required for library consumers.
+- Diagnostics normalize decimal-string peer counts, preserve zero, and expose an allowlisted attachment state. Call `client.refreshAttachment()` when an explicit refresh is needed.
+- Generate generic DHT member credentials with `await client.records.createMember()`. Keep the returned writer secret; use its public key in an SMPL schema.
+- Public package entry points and the vendored Veilid 0.6.0 SDK remain unchanged.
+
+## Reactive records and scheduling (introduced in 0.3.0)
 
 Opt in to bounded cross-record scheduling, prioritized operations, reactive DHT observation, browser wake handling and aggregate diagnostics. Existing 0.2.0 applications retain their default per-record FIFO behavior; no new dependencies or SDK changes.
 
@@ -102,7 +109,7 @@ npm run verify
 npm pack --dry-run
 ```
 
-Run these commands from the full source checkout. Verification covers formatting, unit tests, the installed npm package, offline Chromium integration, SDK integrity, license evidence and npm audit. For live DHT integration, run `npm run test:network` separately. See the [test report](https://github.com/felixsand/veilid-wasm-runtime/blob/main/TEST_REPORT.md) and [build instructions](BUILD.md).
+Run these commands from the full source checkout. Verification covers formatting, strict TypeScript compilation, unit tests, the installed npm package, offline Chromium integration, SDK integrity, license evidence and npm audit. For live DHT integration, run `npm run test:network` and `npm run test:managed-network` separately. See the [test report](https://github.com/felixsand/veilid-wasm-runtime/blob/main/TEST_REPORT.md) and [build instructions](BUILD.md).
 
 ## License and attribution
 

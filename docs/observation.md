@@ -1,4 +1,4 @@
-# Reactive records and scheduling (0.3.0)
+# Reactive records and scheduling
 
 The additions in 0.3.0 are opt-in. The 0.2.0 managed API, advanced adapter, write results, watches, private routes, messaging and browser lease behavior are retained. The vendored SDK remains Veilid 0.6.0.
 
@@ -77,3 +77,7 @@ For advanced consumers, `watchBrowserLifecycle(onWake, options)` returns an idem
 ## Migration
 
 No migration is required for 0.2.x consumers: existing entry points and default record serialization remain unchanged. Upgrade the pinned dependency, regenerate content-addressed assets, run existing suites, and enable the new options incrementally. The advanced APIs remain available. No cryptographic or mailbox protocol, key distribution or identity policy has been moved into the runtime.
+
+From 0.4.0, both diagnostic snapshots include `attachmentState` (known upstream state or null). Peer counts accept non-negative safe integers and decimal strings, so `"0"` becomes 0 and unavailable/invalid counts become null. The values do not change readiness semantics.
+
+The managed client also exposes `await client.refreshAttachment()` for an explicit, coalesced native attachment refresh while running. `getDiagnostics()` stays synchronous and uses the cached snapshot; avoid polling native state on every render.
