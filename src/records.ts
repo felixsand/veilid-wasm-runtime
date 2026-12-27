@@ -8,13 +8,77 @@ import {
   same,
   publicError,
   transient,
+  errorProperty,
 } from './utils.js';
 import { OperationScheduler } from './scheduler.js';
-export class DhtAdapter {
+import type {
+  Sdk,
+  RecordCodec,
+  RecordDescriptor,
+  OperationOptions,
+  OperationPriority,
+  SchedulerOptions,
+  Delivery,
+  SerializedSchema,
+  MemberCredentials,
+} from './types.js';
+import type {
+  VeilidRoutingContext,
+  DHTSchema,
+  DHTRecordDescriptor,
+  SetDHTValueOptions,
+  CryptoKind,
+} from '../vendor/veilid_wasm.js';
+
+const VLD0 = 'VLD0' as CryptoKind;
+
+type Priority = { priority?: OperationPriority };
+type Step = (step: string, cap?: number) => void;
+type PublicationOptions = Priority & { onStep?: Step; waitMs?: number | (() => number) };
+type LocalPublication = {
+  seq: number | null;
+  pending: boolean;
+  matched: boolean;
+  bytes?: Uint8Array;
+};
+type PendingWrite = { raw: string; data: Uint8Array; nextSeq: number };
+type DeliveryStats = { pending: number; settled: number; unknown: number; last: Delivery };
+
+function isSequence(value: unknown): value is number {
+  return Number.isInteger(value);
+}
+export class DhtAdapter<V = unknown, K = unknown> {
+  declare encode: RecordCodec<V, K>['encode'];
+  declare decode: RecordCodec<V, K>['decode'];
+  declare rootObservationMs: number;
+  declare newRootFlushMs: number;
+  declare sdk: Sdk;
+  declare client: Sdk['veilidClient'];
+  declare readonly ctx: VeilidRoutingContext;
+  declare opened: Map<string, RecordDescriptor>;
+  declare scheduler: OperationScheduler;
+  declare creations: Set<Promise<RecordDescriptor>>;
+  declare closing: boolean;
+  declare retired: boolean;
+  declare pendingWrites: Map<string, PendingWrite>;
+  declare queuedRoots: Map<string, { raw: string; seq: number | null; observedAt: number }>;
+  declare readonly delivery: Record<string, DeliveryStats>;
+  declare readonly stats: Record<string, number>;
+  declare closeTask?: Promise<void> | null;
   constructor(
-    sdk,
-    ctx,
-    { encode, decode, rootObservationMs = 300000, newRootFlushMs = 15000, scheduler } = {},
+    sdk: Sdk,
+    ctx: VeilidRoutingContext,
+    {
+      encode,
+      decode,
+      rootObservationMs = 300000,
+      newRootFlushMs = 15000,
+      scheduler,
+    }: RecordCodec<V, K> & {
+      rootObservationMs?: number;
+      newRootFlushMs?: number;
+      scheduler?: SchedulerOptions;
+    },
   ) {
     if (typeof encode !== 'function' || typeof decode !== 'function')
       throw Error('A record codec is required.');
@@ -32,16 +96,16 @@ export class DhtAdapter {
     this.delivery = {};
     this.stats = { attempts: 0, confirmed: 0, conflicts: 0, failures: 0 };
   }
-  typed(key) {
+  typed(key: string) {
     if (!keyPattern.test(key)) throw Error('Invalid DHT record key.');
     return this.sdk.RecordKey.parse(key);
   }
-  pair(value) {
+  pair(value: string) {
     return this.sdk.KeyPair.parse(value);
   }
   /** Generate a secret VLD0 writer keypair as text. */
   generate() {
-    const c = this.client.getCrypto('VLD0');
+    const c = this.client.getCrypto(VLD0);
     let p;
     try {
       p = c.generateKeyPair();
@@ -51,8 +115,13 @@ export class DhtAdapter {
       c.free();
     }
   }
+  /** Generate member credentials without creating a record. The writer is secret. */
+  createMember(): MemberCredentials {
+    const writer = this.generate();
+    return { writer, publicKey: this.publicKey(writer) };
+  }
   /** Extract the typed public key from a writer keypair. */
-  publicKey(writer) {
+  publicKey(writer: string) {
     const p = this.pair(writer);
     let k;
     try {
@@ -64,7 +133,7 @@ export class DhtAdapter {
     }
   }
   /** Derive the encoded bare member identifier. */
-  memberId(publicKey) {
+  memberId(publicKey: string) {
     const p = this.sdk.PublicKey.parse(publicKey);
     let m, v;
     try {
@@ -78,7 +147,7 @@ export class DhtAdapter {
     }
   }
   /** Construct a one-member SMPL schema; manage returned native member wrapper ownership. */
-  memberSchema(publicKey, memberCount = 1, ownerCount = 1) {
+  memberSchema(publicKey: string, memberCount = 1, ownerCount = 1): DHTSchema {
     return {
       SMPL: {
         oCnt: ownerCount,
@@ -89,13 +158,13 @@ export class DhtAdapter {
     };
   }
   /** Derive a secret using caller-provided domain separation bytes. */
-  sharedSecret(writer, other, domain) {
+  sharedSecret(writer: string, other: string, domain: Uint8Array) {
     const p = this.pair(writer);
     let pub, sec, c, shared;
     try {
       pub = this.sdk.PublicKey.parse(other);
       sec = p.secret;
-      c = this.client.getCrypto('VLD0');
+      c = this.client.getCrypto(VLD0);
       shared = c.generateSharedSecret(pub, sec, domain);
       return shared.toString();
     } finally {
@@ -107,7 +176,7 @@ export class DhtAdapter {
     }
   }
   /** Derive the bare record ID; not the complete read capability. */
-  async keyFor(schema, writer) {
+  async keyFor(schema: DHTSchema, writer: string) {
     const p = this.pair(writer);
     let k, pub;
     try {
@@ -120,31 +189,33 @@ export class DhtAdapter {
       p.free();
     }
   }
-  descriptor(desc) {
+  descriptor(desc: DHTRecordDescriptor): RecordDescriptor {
     try {
-      const key = textOf(desc.key);
-      const rawOwner = textOf(desc.owner);
+      const key = desc.key.toString();
+      const rawOwner = desc.owner.toString();
       const owner = publicPattern.test(rawOwner) ? rawOwner : this.publicKey(rawOwner);
-      const schema = desc.schema?.SMPL
-        ? {
-            SMPL: {
-              oCnt: desc.schema.SMPL.oCnt,
-              members: desc.schema.SMPL.members.map((m) => ({
-                mKey: textOf(m.mKey),
-                mCnt: m.mCnt,
-              })),
-            },
-          }
-        : desc.schema;
+      const schema: SerializedSchema =
+        'SMPL' in desc.schema
+          ? {
+              SMPL: {
+                oCnt: desc.schema.SMPL.oCnt,
+                members: desc.schema.SMPL.members.map((m) => ({
+                  mKey: m.mKey.toString(),
+                  mCnt: m.mCnt,
+                })),
+              },
+            }
+          : desc.schema;
       return { key, owner, schema };
     } finally {
-      for (const member of desc.schema?.SMPL?.members ?? []) member.mKey?.free?.();
+      for (const member of 'SMPL' in desc.schema ? desc.schema.SMPL.members : [])
+        member.mKey?.free?.();
       desc.key?.free?.();
       desc.owner?.free?.();
     }
   }
   /** Create a DHT record, or open the supplied existing full capability. */
-  ensure(schema, writer, existing = null) {
+  ensure(schema: DHTSchema, writer: string, existing: string | null = null) {
     if (existing) return this.open(existing, writer);
     if (this.retired || this.closing)
       return Promise.reject(Error('DHT adapter is closing or retired.'));
@@ -152,11 +223,11 @@ export class DhtAdapter {
     this.creations.add(task);
     return task.finally(() => this.creations.delete(task));
   }
-  async _ensure(schema, writer) {
+  async _ensure(schema: DHTSchema, writer: string) {
     const bare = await this.keyFor(schema, writer);
     const p = this.pair(writer);
     try {
-      const desc = await this.ctx.createDHTRecord('VLD0', schema, p);
+      const desc = await this.ctx.createDHTRecord(VLD0, schema, p);
       const d = this.descriptor(desc);
       if (!keyPattern.test(d.key) || bareKey(d.key) !== bare)
         throw Error('Unexpected DHT record key.');
@@ -168,7 +239,11 @@ export class DhtAdapter {
       p.free();
     }
   }
-  recordOperation(key, operation, options) {
+  recordOperation<T>(
+    key: string,
+    operation: () => T | Promise<T>,
+    options?: OperationOptions,
+  ): Promise<T> {
     if (this.closing || this.retired)
       return Promise.reject(Error('DHT adapter is closing or retired.'));
     return this.scheduler.schedule(bareKey(key), operation, options);
@@ -177,10 +252,10 @@ export class DhtAdapter {
     return this.scheduler.snapshot();
   }
   /** Open a record; optional writer grants write access. Serializes per-key open operations. */
-  open(key, writer = null) {
+  open(key: string, writer: string | null = null) {
     return this.recordOperation(key, () => this.openRecord(key, writer));
   }
-  async openRecord(key, writer = null) {
+  async openRecord(key: string, writer: string | null = null) {
     const cached = this.opened.get(key);
     if (cached && (!writer || cached.defaultWriter === writer)) return cached;
     const k = this.typed(key);
@@ -198,29 +273,29 @@ export class DhtAdapter {
     }
   }
   /** Read/decode a subkey; force defaults to true. Returns null when no value exists. */
-  read(key, subkey, crypt, force = true, { priority } = {}) {
+  read(key: string, subkey: number, crypt: K, force = true, { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._read(key, subkey, crypt, force), {
       kind: force ? 'network' : 'local',
       priority,
     });
   }
-  async _read(key, subkey, crypt, force = true) {
+  async _read(key: string, subkey: number, crypt: K, force = true) {
     const k = this.typed(key);
     try {
       const v = await this.ctx.getDHTValue(k, subkey, force);
       if (!v) return null;
-      const writer = textOf(v.writer);
+      const writer = v.writer.toString();
       v.writer?.free?.();
-      return { value: await this.decode(crypt, key, subkey, v.data), seq: v.seq, writer };
+      return { value: await this.decode(crypt, key, subkey, v.data), seq: v.seq!, writer };
     } finally {
       k.free();
     }
   }
   /** Confirm an online single-writer update using SDK-local sequence and value evidence. */
-  write(key, subkey, crypt, value, { priority } = {}) {
+  write(key: string, subkey: number, crypt: K, value: V, { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._write(key, subkey, crypt, value), { priority });
   }
-  async _write(key, subkey, crypt, value) {
+  async _write(key: string, subkey: number, crypt: K, value: V) {
     // v0.6.0 may return undefined after an online fanout misses consensus
     // even with allowOffline:false (set_value.rs converts final TryAgain).
     // Require a freshly advanced, non-offline LOCAL sequence and the actual
@@ -239,7 +314,7 @@ export class DhtAdapter {
       for (let attempt = 0; attempt < 3; attempt++) {
         const before = await this.ctx.inspectDHTRecord(k, [[subkey, subkey]], 'Local');
         const seq = before.localSeqs?.[0];
-        const minSeqnum = Math.max(Number.isInteger(seq) ? seq + 1 : 0, entry.nextSeq);
+        const minSeqnum = Math.max(isSequence(seq) ? seq + 1 : 0, entry.nextSeq);
         // A failed fanout may have stored a subset of nodes' values at this
         // sequence. SDK record encryption uses random nonces; on a subsequent
         // attempt advance even if the local sequence was never installed.
@@ -259,7 +334,7 @@ export class DhtAdapter {
         const report = await this.ctx.inspectDHTRecord(k, [[subkey, subkey]], 'Local');
         const installed = report.localSeqs?.[0];
         if (
-          !Number.isInteger(installed) ||
+          !isSequence(installed) ||
           installed < minSeqnum ||
           report.offlineSubkeys?.some(([a, b]) => a <= subkey && b >= subkey)
         ) {
@@ -267,7 +342,7 @@ export class DhtAdapter {
           throw Error('DHT publication pending: network consensus not confirmed.');
         }
         const committed = await this.ctx.getDHTValue(k, subkey, false);
-        if (!committed || !Number.isInteger(committed.seq) || committed.seq < installed) {
+        if (!committed || !isSequence(committed.seq) || committed.seq < installed) {
           committed?.writer?.free?.();
           this.stats.failures++;
           throw Error('DHT publication pending: committed value unavailable.');
@@ -294,12 +369,12 @@ export class DhtAdapter {
   // Inspect the SDK's local subkey sequence and signed/decrypted logical
   // value. This does not perform a second DHT network lookup.
   /** Inspect local subkey zero for a matching serialized logical value and queue state. */
-  async rootPublicationLocal(key, crypt, raw) {
+  async rootPublicationLocal(key: string, crypt: K, raw: string): Promise<LocalPublication> {
     const k = this.typed(key);
     try {
       const report = await this.ctx.inspectDHTRecord(k, [[0, 0]], 'Local');
       const seq = report.localSeqs?.[0];
-      if (!Number.isInteger(seq)) return { seq: null, pending: false, matched: false };
+      if (!isSequence(seq)) return { seq: null, pending: false, matched: false };
       const pending = report.offlineSubkeys?.some(([a, b]) => a === 0 && b >= 0) === true;
       const committed = await this.ctx.getDHTValue(k, 0, false);
       if (!committed) return { seq, pending, matched: false };
@@ -326,18 +401,18 @@ export class DhtAdapter {
     }
   }
   async recoverRootPublication(
-    key,
-    crypt,
-    value,
-    existing,
-    waitMs,
-    onStep = () => {},
+    key: string,
+    crypt: K,
+    value: V,
+    existing: LocalPublication | null,
+    waitMs: number | (() => number),
+    onStep: Step = () => {},
     reuseInstalled = false,
   ) {
     const cacheKey = key + ':0',
       raw = JSON.stringify(value);
     const k = this.typed(key);
-    const preserve = (e) => Object.assign(publicError(e), { queuedCandidate: true });
+    const preserve = (e: unknown) => Object.assign(publicError(e), { queuedCandidate: true });
     const pendingError = () =>
       preserve(Error('DHT publication pending: queued record not confirmed.'));
     const inspect = async () => {
@@ -348,7 +423,7 @@ export class DhtAdapter {
         throw e;
       }
     };
-    const observe = async (cap) => {
+    const observe = async (cap: number) => {
       onStep('queued confirmation', cap);
       this.stats.rootFlushes = (this.stats.rootFlushes ?? 0) + 1;
       try {
@@ -377,7 +452,7 @@ export class DhtAdapter {
           cached?.raw === raw
             ? cached
             : { raw, data: await this.encode(crypt, key, 0, value), nextSeq: 0 };
-        expected = Math.max(Number.isInteger(local.seq) ? local.seq + 1 : 0, entry.nextSeq);
+        expected = Math.max(isSequence(local.seq) ? local.seq + 1 : 0, entry.nextSeq);
         entry.nextSeq = expected + 1;
         this.pendingWrites.set(cacheKey, entry);
         this.stats.attempts++;
@@ -394,9 +469,11 @@ export class DhtAdapter {
           failed = e;
         }
         local = await inspect();
-        if (!local.matched || local.seq < expected || (failed && !local.pending)) {
-          const e = Error('DHT publication pending: record value not installed.');
-          if (local.pending || local.matched) e.queuedCandidate = true;
+        if (!local.matched || local.seq! < expected! || (failed && !local.pending)) {
+          const e = Object.assign(
+            Error('DHT publication pending: record value not installed.'),
+            local.pending || local.matched ? { queuedCandidate: true } : {},
+          );
           throw e;
         }
         if (local.pending) {
@@ -428,7 +505,7 @@ export class DhtAdapter {
           this.stats.attempts++;
           let failed;
           try {
-            const rival = await this.ctx.setDHTValue(k, 0, queuedBytes, { allowOffline: true });
+            const rival = await this.ctx.setDHTValue(k, 0, queuedBytes!, { allowOffline: true });
             rival?.writer?.free?.();
           } catch (e) {
             this.stats.failures++;
@@ -452,7 +529,8 @@ export class DhtAdapter {
       // A drain notification alone is insufficient. Verify exact logical
       // value, sequence and absence of pending/in-flight SDK writes.
       const confirmed = await inspect();
-      if (!confirmed.matched || confirmed.seq < expected || confirmed.pending) throw pendingError();
+      if (!confirmed.matched || confirmed.seq! < expected! || confirmed.pending)
+        throw pendingError();
       if (recovery) this.stats.rootRecoveryConfirmed = (this.stats.rootRecoveryConfirmed ?? 0) + 1;
       else this.stats.confirmed++;
       this.pendingWrites.delete(cacheKey);
@@ -464,13 +542,13 @@ export class DhtAdapter {
   }
   /** Compatibility wrapper around publishCandidate with recovery and step callbacks. */
   async publishRoot(
-    key,
-    crypt,
-    value,
-    onRecovery = () => {},
+    key: string,
+    crypt: K,
+    value: V,
+    onRecovery: (...args: unknown[]) => void = () => {},
     waitMs = 25000,
-    step = () => {},
-    { priority } = {},
+    step: Step = () => {},
+    { priority }: Priority = {},
   ) {
     // Published roots must use the same safe queued replay as new roots.
     // Never force a different signed value after a flush timeout.
@@ -484,16 +562,16 @@ export class DhtAdapter {
     });
   }
   /** Publish subkey zero, recovering an exact queued candidate when possible. */
-  publishCandidate(key, crypt, value, options) {
+  publishCandidate(key: string, crypt: K, value: V, options?: PublicationOptions) {
     return this.recordOperation(key, () => this._publishCandidate(key, crypt, value, options), {
       priority: options?.priority,
     });
   }
   async _publishCandidate(
-    key,
-    crypt,
-    value,
-    { onStep = () => {}, waitMs = this.newRootFlushMs ?? 15000 } = {},
+    key: string,
+    crypt: K,
+    value: V,
+    { onStep = () => {}, waitMs = this.newRootFlushMs ?? 15000 }: PublicationOptions = {},
   ) {
     const raw = JSON.stringify(value);
     let local;
@@ -507,7 +585,7 @@ export class DhtAdapter {
     const age = observed ? Date.now() - observed.observedAt : Infinity;
     const recentlyDrained =
       observed?.raw === raw &&
-      observed.seq === local?.seq &&
+      observed?.seq === local?.seq &&
       age >= 0 &&
       age <= (this.rootObservationMs ?? 300000);
     if (local?.matched && (local.pending || recentlyDrained)) {
@@ -519,21 +597,25 @@ export class DhtAdapter {
   // local record removes its pending SDK writes and refresh ownership, not
   // copies already stored by remote DHT nodes.
   /** Delete local record state only; capability must never have been exposed. */
-  discardUnpublished(key) {
+  discardUnpublished(key: string) {
     return this.recordOperation(key, () => this.discardRecord(key));
   }
-  async discardRecord(key) {
+  async discardRecord(key: string) {
     const k = this.typed(key);
-    const missing = (e) =>
+    const missing = (e: unknown) =>
       /KeyNotFound|Key not found/i.test(
-        String(e?.name) + ' ' + String(e?.kind) + ' ' + String(e?.message),
+        String(errorProperty(e, 'name')) +
+          ' ' +
+          String(errorProperty(e, 'kind')) +
+          ' ' +
+          String(errorProperty(e, 'message')),
       );
     try {
       if (this.opened.has(key)) {
         try {
           await this.ctx.closeDHTRecord(k);
         } catch (e) {
-          if (!missing(e) && !/record not open/i.test(String(e?.message))) throw e;
+          if (!missing(e) && !/record not open/i.test(String(errorProperty(e, 'message')))) throw e;
         }
       }
       this.opened.delete(key);
@@ -550,13 +632,13 @@ export class DhtAdapter {
     }
   }
   /** Register a native watch for an inclusive subkey range. */
-  watch(key, first, last = first, { priority } = {}) {
+  watch(key: string, first: number, last = first, { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._watch(key, first, last), {
       kind: 'network',
       priority,
     });
   }
-  async _watch(key, first, last = first) {
+  async _watch(key: string, first: number, last = first) {
     const k = this.typed(key);
     try {
       return await this.ctx.watchDhtValues(k, [[first, last]], null, null);
@@ -565,13 +647,13 @@ export class DhtAdapter {
     }
   }
   /** Read the SDK-local sequence number for a subkey. */
-  localSequence(key, subkey, { priority } = {}) {
+  localSequence(key: string, subkey: number, { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._localSequence(key, subkey), {
       kind: 'local',
       priority,
     });
   }
-  async _localSequence(key, subkey) {
+  async _localSequence(key: string, subkey: number): Promise<number | null | undefined> {
     const k = this.typed(key);
     try {
       return (await this.ctx.inspectDHTRecord(k, [[subkey, subkey]], 'Local')).localSeqs?.[0];
@@ -580,13 +662,13 @@ export class DhtAdapter {
     }
   }
   /** Report integer sequences for subkeys 1 through capacity. */
-  inspectSlots(key, capacity, local = false, { priority } = {}) {
+  inspectSlots(key: string, capacity: number, local = false, { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._inspectSlots(key, capacity, local), {
       kind: local ? 'local' : 'network',
       priority,
     });
   }
-  async _inspectSlots(key, capacity, local = false) {
+  async _inspectSlots(key: string, capacity: number, local = false) {
     const k = this.typed(key);
     try {
       // Include the known published owner subkey, so a predominantly empty
@@ -594,13 +676,19 @@ export class DhtAdapter {
       const r = await this.ctx.inspectDHTRecord(k, [[0, capacity]], local ? 'Local' : 'SyncGet');
       const seqs = (local ? r.localSeqs : r.networkSeqs) ?? [];
       return Array.from({ length: capacity }, (_, i) => ({ slot: i + 1, seq: seqs[i + 1] })).filter(
-        (x) => Number.isInteger(x.seq),
+        (x): x is { slot: number; seq: number } => isSequence(x.seq),
       );
     } finally {
       k.free();
     }
   }
-  async noteDelivery(key, slot, kind, expectedData = null, expectedWriter = null) {
+  async noteDelivery(
+    key: string,
+    slot: number,
+    kind: string,
+    expectedData: Uint8Array | null = null,
+    expectedWriter: string | null = null,
+  ): Promise<Delivery> {
     // Local inspection only: distinguish an SDK-queued write from a set
     // that has finished locally. Neither proves application-level acceptance.
     const k = this.typed(key);
@@ -608,7 +696,7 @@ export class DhtAdapter {
       const report = await this.ctx.inspectDHTRecord(k, [[slot, slot]], 'Local');
       const pending = report.offlineSubkeys?.some(([a, b]) => a <= slot && b >= slot) === true;
       const seq = report.localSeqs?.[0];
-      let settled = !pending && Number.isInteger(seq);
+      let settled = !pending && isSequence(seq);
       let exact = !expectedData;
       if ((settled || pending) && expectedData) {
         // A shared slot can already contain an older/competing value.
@@ -620,17 +708,17 @@ export class DhtAdapter {
         exact =
           !!cached &&
           cached.seq === seq &&
-          same(cached.data, expectedData) &&
+          same(cached.data, expectedData) === true &&
           (!expectedWriter || writer === expectedWriter);
       }
       settled = settled && exact;
       const queued = pending && exact;
-      const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0 });
+      const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0, last: 'unknown' });
       d[queued ? 'pending' : settled ? 'settled' : 'unknown']++;
       d.last = queued ? 'queued' : settled ? 'locally settled' : 'unknown';
       return d.last;
     } catch {
-      const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0 });
+      const d = (this.delivery[kind] ??= { pending: 0, settled: 0, unknown: 0, last: 'unknown' });
       d.unknown++;
       d.last = 'unknown';
       return d.last;
@@ -639,10 +727,10 @@ export class DhtAdapter {
     }
   }
   /** Hand off subkey zero to the SDK with offline queueing allowed; not a remote receipt. */
-  queueOwned(key, crypt, value, kind = 'owner', { priority } = {}) {
+  queueOwned(key: string, crypt: K, value: V, kind = 'owner', { priority }: Priority = {}) {
     return this.recordOperation(key, () => this._queueOwned(key, crypt, value, kind), { priority });
   }
-  async _queueOwned(key, crypt, value, kind = 'owner') {
+  async _queueOwned(key: string, crypt: K, value: V, kind = 'owner') {
     const cacheKey = key + ':0',
       raw = JSON.stringify(value);
     const cached = this.pendingWrites.get(cacheKey);
@@ -671,14 +759,51 @@ export class DhtAdapter {
     }
   }
   /** Write an acknowledgement-gated shared slot; return false when busy or conflicting. */
-  sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false, { priority } = {}) {
+  sendMailbox(
+    key: string,
+    slot: number,
+    crypt: K,
+    value: V,
+    ackSeq?: number,
+    writer?: string | null,
+    detail?: false,
+    options?: Priority,
+  ): Promise<boolean>;
+  sendMailbox(
+    key: string,
+    slot: number,
+    crypt: K,
+    value: V,
+    ackSeq?: number,
+    writer?: string | null,
+    detail?: boolean,
+    options?: Priority,
+  ): Promise<boolean | { delivery: Delivery }>;
+  sendMailbox(
+    key: string,
+    slot: number,
+    crypt: K,
+    value: V,
+    ackSeq?: number,
+    writer: string | null = null,
+    detail = false,
+    { priority }: Priority = {},
+  ) {
     return this.recordOperation(
       key,
       () => this._sendMailbox(key, slot, crypt, value, ackSeq, writer, detail),
       { priority },
     );
   }
-  async _sendMailbox(key, slot, crypt, value, ackSeq, writer = null, detail = false) {
+  async _sendMailbox(
+    key: string,
+    slot: number,
+    crypt: K,
+    value: V,
+    ackSeq?: number,
+    writer: string | null = null,
+    detail = false,
+  ) {
     const raw = JSON.stringify(value);
     const k = this.typed(key);
     const cacheKey = key + ':' + slot;
@@ -686,14 +811,14 @@ export class DhtAdapter {
       const report = await this.ctx.inspectDHTRecord(k, [[slot, slot]], 'Local');
       const local = report.localSeqs?.[0];
       let data;
-      if (Number.isInteger(local)) {
+      if (isSequence(local)) {
         const prior = await this.ctx.getDHTValue(k, slot, false);
         const bytes = prior?.data;
         prior?.writer?.free?.();
         if (bytes && JSON.stringify(await this.decode(crypt, key, slot, bytes)) === raw)
           data = bytes;
         // Never intentionally replace a locally known undelivered message.
-        else if (!Number.isInteger(ackSeq) || local > ackSeq) return false;
+        else if (!isSequence(ackSeq) || local > ackSeq) return false;
       }
       const cached = this.pendingWrites.get(cacheKey);
       data ??= cached?.raw === raw ? cached.data : await this.encode(crypt, key, slot, value);
@@ -701,10 +826,10 @@ export class DhtAdapter {
       this.stats.attempts++;
       // Override the writer for this set, without replacing the read-only
       // record context or changing its watch identity.
-      const opts = { allowOffline: true },
+      const opts: SetDHTValueOptions = { allowOffline: true },
         p = writer ? this.pair(writer) : null;
       if (p) opts.writer = p;
-      if (Number.isInteger(ackSeq)) opts.minSeqnum = ackSeq + 1;
+      if (isSequence(ackSeq)) opts.minSeqnum = ackSeq + 1;
       let rival;
       try {
         rival = await this.ctx.setDHTValue(k, slot, data, opts);
@@ -735,7 +860,7 @@ export class DhtAdapter {
       k.free();
     }
   }
-  async _closeRecord(key) {
+  async _closeRecord(key: string) {
     if (!this.opened.has(key)) return;
     const k = this.typed(key);
     try {
@@ -748,7 +873,7 @@ export class DhtAdapter {
       k.free();
     }
   }
-  close(key) {
+  close(key: string) {
     return this.recordOperation(key, () => this._closeRecord(key));
   }
   /** Best-effort close opened records, after draining managed operations. */

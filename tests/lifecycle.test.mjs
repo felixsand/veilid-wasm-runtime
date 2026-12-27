@@ -2,7 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { VeilidNode, WatchRegistry, transient, publicError, SDK_VERSION } from '../src/index.js';
+import { VeilidNode, WatchRegistry, transient, publicError, SDK_VERSION } from '../dist/index.js';
 
 const deferred = () => {
   let resolve, reject;

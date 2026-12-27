@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = new URL('../', import.meta.url);
 const temp = await mkdtemp(join(tmpdir(), 'veilid-consumer-'));
@@ -40,9 +40,11 @@ try {
     'examples/network.html',
     'examples/network-app.mjs',
     'examples/network-session.mjs',
-    'src/index.d.ts',
-    'src/advanced.d.ts',
-    'src/sdk.d.ts',
+    'dist/index.js',
+    'src/index.ts',
+    'dist/index.d.ts',
+    'dist/advanced.d.ts',
+    'dist/sdk.d.ts',
     'examples/managed.html',
     'docs/managed-api.md',
     'docs/observation.md',
@@ -72,7 +74,7 @@ try {
     assert(!/\.(?:crate|tar\.gz)$/.test(path), path);
     if (path.startsWith('third_party/')) assert(allowedEvidence.has(path), path);
     if (path.startsWith('tools/'))
-      assert(/^tools\/static-assets\.(?:mjs|d\.mts)$/.test(path), path);
+      assert(/^tools\/static-assets\.(?:mjs|mts|d\.mts)$/.test(path), path);
     assert(!['TEST_REPORT.md', 'CONTRIBUTING.md'].includes(path), path);
   }
   await writeFile(join(temp, 'package.json'), '{"private":true,"type":"module"}');
@@ -121,6 +123,38 @@ try {
     }),
     /^PASS:/,
   );
+  // The consumer gets executable JS and declarations, not a compiler or install hook.
+  const installed = JSON.parse(
+    await readFile(join(temp, 'node_modules', packageName, 'package.json'), 'utf8'),
+  );
+  assert.deepEqual(installed.dependencies ?? {}, {});
+  assert.equal(installed.scripts?.install, undefined);
+  const { readdir } = await import('node:fs/promises');
+  assert(!(await readdir(join(temp, 'node_modules'))).includes('typescript'));
+  await cp(
+    new URL('../tests/consumer-contract.mts', import.meta.url),
+    join(temp, 'consumer-contract.mts'),
+  );
+  await writeFile(
+    join(temp, 'tsconfig.json'),
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        noEmit: true,
+        skipLibCheck: false,
+        target: 'ES2022',
+        module: 'NodeNext',
+        lib: ['ES2022', 'DOM', 'DOM.Iterable', 'ESNext.Disposable'],
+        types: [],
+      },
+      include: ['examples/*.mts', 'consumer-contract.mts'],
+    }),
+  );
+  execFileSync(join(fileURLToPath(root), 'node_modules', '.bin', 'tsc'), ['-p', 'tsconfig.json'], {
+    cwd: temp,
+    stdio: 'inherit',
+    timeout: 60000,
+  });
   const { serve } = await import(pathToFileURL(join(temp, 'examples/serve.mjs')));
   const server = await serve();
   try {
@@ -143,7 +177,9 @@ try {
   } finally {
     await server.close();
   }
-  console.log('PASS: installed npm tarball, example imports and served WASM bytes');
+  console.log(
+    'PASS: installed npm tarball, plain JS and strict TS consumers, example imports and served WASM bytes',
+  );
 } finally {
   await rm(temp, { recursive: true, force: true });
 }

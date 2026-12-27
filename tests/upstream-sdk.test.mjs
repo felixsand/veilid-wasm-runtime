@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { makeConfig, SDK_VERSION } from '../src/index.js';
+import { makeConfig, SDK_VERSION } from '../dist/index.js';
 
 test('pristine SDK and source archive match all recorded source-package hashes', async () => {
   const entries = (await fs.readFile('third_party/upstream-sdk-sha256.txt', 'utf8'))

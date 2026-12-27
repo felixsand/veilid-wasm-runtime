@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
-import { DhtAdapter as Adapter } from '../src/index.js';
+import { DhtAdapter as Adapter } from '../dist/index.js';
 const pub = (w) => 'VLD0:' + createHash('sha256').update(w).digest('base64url');
 const NEW_ROOT_FLUSH_MS = 15000;
 const deriveKey = async () => null;

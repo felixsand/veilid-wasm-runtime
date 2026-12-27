@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
+import type { Configuration, Sdk } from './types.js';
 
 /** Return upstream configuration with a stable namespace and supported overrides. */
-export function makeConfig(client, namespace, overrides = {}) {
+export function makeConfig(
+  client: Sdk['veilidClient'],
+  namespace: string,
+  overrides: Configuration = {},
+) {
   const config = client.defaultConfig();
   config.programName = overrides.programName ?? config.programName;
   config.namespace = namespace;
@@ -18,8 +23,8 @@ export function makeConfig(client, namespace, overrides = {}) {
   if (transport !== 'auto') {
     const p = config.network.protocol;
     p.ws.connect = false;
-    p.wss.connect = transport === 'wss';
-    p.webtransport.connect = transport === 'webtransport';
+    p.wss!.connect = transport === 'wss';
+    p.webtransport!.connect = transport === 'webtransport';
     config.network.routingTable.bootstrapProtocols = [transport === 'wss' ? 'WSS' : 'WTS'];
   }
   // Use the SDK's default concurrency budget. Application schedulers

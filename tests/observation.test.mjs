@@ -8,7 +8,7 @@ import {
   VeilidNode,
   DhtAdapter,
   binaryCodec,
-} from '../src/index.js';
+} from '../dist/index.js';
 
 const deferred = () => {
   let resolve, reject;
@@ -360,4 +360,39 @@ test('node diagnostics are snapshots with allowlisted timing labels, not arbitra
   assert(!JSON.stringify(d).includes('SECRET'));
   d.timings['core startup'].count = 99;
   assert.equal(n.getDiagnostics().timings['core startup'].count, 1);
+});
+
+test('peer diagnostics normalize decimal strings, preserve zero and reject unknown counts', () => {
+  const node = new VeilidNode();
+  assert.equal(node.getDiagnostics().livePeerCount, null);
+  assert.equal(node.getDiagnostics().attachmentState, null);
+  for (const [value, expected] of [
+    ['0', 0],
+    ['42', 42],
+    [0, 0],
+    [42, 42],
+    [Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER],
+    ['9007199254740992', null],
+    [-1, null],
+    [2.5, null],
+    [NaN, null],
+    [Infinity, null],
+    ['-1', null],
+    ['1e2', null],
+    ['1.5', null],
+    [' 0 ', null],
+    ['', null],
+    [null, null],
+    [undefined, null],
+  ]) {
+    node.lastAttachment = { state: 'AttachedGood', livePeerCount: value, reliablePeerCount: value };
+    const diagnostics = node.getDiagnostics();
+    assert.equal(diagnostics.livePeerCount, expected);
+    assert.equal(diagnostics.reliablePeerCount, expected);
+    assert.equal(diagnostics.attachmentState, 'AttachedGood');
+  }
+  node.lastAttachment = { state: 'SECRET', publicInternetReady: false };
+  assert.equal(node.getDiagnostics().attachmentState, null);
+  assert.equal(node.getDiagnostics().publicInternetReady, false);
+  assert(!JSON.stringify(node.getDiagnostics()).includes('SECRET'));
 });

@@ -1,4 +1,4 @@
-# Managed browser API (0.3.0)
+# Managed browser API
 
 The managed API is the recommended starting point. This package is a convenience layer over Veilid WASM 0.6.0, not a feature-complete replacement for the SDK. It adds safe session ownership, local record handles, byte-oriented messaging and subscriptions. It does not impose an application protocol, identity, authorization, encryption codec, acknowledgement protocol or schema.
 
@@ -31,6 +31,19 @@ Use `start({ waitFor: 'attached' })` for offline workflows; call `ready()` separ
 Web Locks are required by default for persistent program/namespace ownership. Use lease 'best-effort' only if you can accept unsupported-lock fallback, or 'none' if you own coordination. Never mix independent native and managed lifecycle calls. Same-origin lock names are not a cross-device coordination mechanism.
 
 ## Records and schemas
+
+To allocate a member before creating an SMPL record, generate credentials after starting the client:
+
+```js
+const member = await client.records.createMember();
+const record = await client.records.create({
+  schema: { ownerSubkeys: 1, members: [{ publicKey: member.publicKey, subkeys: 1 }] },
+});
+// Keep member.writer secret; distribute only to the intended authorized writer.
+```
+
+The helper creates no record and does not define application authorization or distribute credentials. The caller owns secure storage and sharing. Close the owner handle before reopening using the member writer.
+
 
 - `records.create({ subkeys: 1 })` generates an owner writer and a DFLT schema. Supply `writer` only when intentionally reusing an existing writer.
 - `records.create({ schema: { ownerSubkeys: 1, members: [{ publicKey, subkeys: 1 }] } })` constructs SMPL and disposes native member objects. Native rules still apply. Zero-slot members are permitted for member-watch capabilities when the native schema is otherwise valid.

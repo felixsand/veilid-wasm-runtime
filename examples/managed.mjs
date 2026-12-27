@@ -17,8 +17,7 @@ document.querySelector('#run').onclick = async () => {
     )
       throw Error('Expected local evidence.');
     const key = record.key;
-    const member = record.owner;
-    const memberWriter = record.exportWriter();
+    const member = await client.records.createMember();
     await record.close();
     const reader = await client.records.open(key);
     if (
@@ -29,12 +28,12 @@ document.querySelector('#run').onclick = async () => {
       throw Error('Read-only reopen failed.');
     await reader.close();
     const shared = await client.records.create({
-      schema: { ownerSubkeys: 1, members: [{ publicKey: member, subkeys: 1 }] },
+      schema: { ownerSubkeys: 1, members: [{ publicKey: member.publicKey, subkeys: 1 }] },
     });
     if (shared.subkeys !== 2 || !shared.schema.SMPL) throw Error('SMPL schema conversion failed.');
     const sharedKey = shared.key;
     await shared.close();
-    const memberRecord = await client.records.open(sharedKey, { writer: memberWriter });
+    const memberRecord = await client.records.open(sharedKey, { writer: member.writer });
     const memberResult = await memberRecord.set(
       1,
       { message: 'member value' },

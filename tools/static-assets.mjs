@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MPL-2.0
-
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
@@ -11,6 +10,17 @@ export function replaceOnce(text, needle, replacement) {
   assert.equal(text.split(needle).length, 2, 'Expected exactly one occurrence of ' + needle);
   return text.replace(needle, replacement);
 }
+/** Replace exactly one quoted path, preserving its quote style. */
+export function replaceQuotedPath(text, needle, replacement) {
+  const single = "'" + needle + "'";
+  const double = '"' + needle + '"';
+  const singleCount = text.split(single).length - 1;
+  const doubleCount = text.split(double).length - 1;
+  assert.equal(singleCount + doubleCount, 1, 'Expected exactly one quoted reference to ' + needle);
+  return singleCount
+    ? replaceOnce(text, single, "'" + replacement + "'")
+    : replaceOnce(text, double, '"' + replacement + '"');
+}
 /** Emit the browser module graph and unchanged WASM through a caller-supplied emitter. */
 export async function packageVeilidAssets({ emit, source = packageRoot }) {
   const file = (rel) => fs.readFile(path.join(source, rel));
@@ -19,7 +29,6 @@ export async function packageVeilidAssets({ emit, source = packageRoot }) {
   assert.equal(wasmBytes.subarray(0, 4).toString('hex'), '0061736d');
   const wasm = await emit('wasm', 'veilid_wasm_bg.wasm', wasmBytes);
   const errors = await emit('errors', 'veilid_errors.js', await file('vendor/veilid_errors.js'));
-
   // Find the wasm-bindgen-generated import. Rewrite the ESM specifier only,
   // not its matching import-object key consumed by WebAssembly.
   const glueSource = await str('vendor/veilid_wasm.js');
@@ -50,10 +59,10 @@ export async function packageVeilidAssets({ emit, source = packageRoot }) {
   // browser runtime. Remove only the source-type reference comment.
   glue = glue.replace('/* @ts-self-types="./veilid_wasm.d.ts" */\n', '');
   const sdk = await emit('sdk', 'veilid_wasm.js', glue);
-
   const modules = {};
   for (const name of [
     'utils',
+    'internal',
     'configuration',
     'lease',
     'scheduler',
@@ -73,14 +82,16 @@ export async function packageVeilidAssets({ emit, source = packageRoot }) {
     'advanced',
     'index',
   ]) {
-    let module = await str('src/' + name + '.js');
+    let module = await str('dist/' + name + '.js');
     for (const [dep, url] of Object.entries(modules)) {
-      const spec = "'./" + dep + ".js'";
-      while (module.includes(spec)) module = module.replace(spec, "'" + url + "'");
+      for (const quote of ["'", '"']) {
+        const spec = quote + './' + dep + '.js' + quote;
+        module = module.replaceAll(spec, () => quote + url + quote);
+      }
     }
     if (name === 'loader') {
-      module = replaceOnce(module, "'../vendor/veilid_wasm.js'", "'" + sdk + "'");
-      module = replaceOnce(module, "'../vendor/veilid_wasm_bg.wasm'", "'" + wasm + "'");
+      module = replaceQuotedPath(module, '../vendor/veilid_wasm.js', sdk);
+      module = replaceQuotedPath(module, '../vendor/veilid_wasm_bg.wasm', wasm);
     }
     const key = name === 'index' ? 'runtime' : 'runtime_' + name;
     modules[name] = await emit(key, 'veilid_runtime_' + name + '.js', module);

@@ -4,6 +4,8 @@
 
 Consumer browser → runtime ES modules → vendored upstream SDK (JS/WASM) → Veilid network.
 
+First-party TypeScript under `src/` compiles to `dist/` JavaScript and declarations. The Node asset emitter reads this compiled graph; the browser never loads TypeScript or Node build utilities. Public entry points are root, advanced, sdk and static-assets.
+
 - createSdkLoader: one memoized SDK initialization per loader, retry failed initialization.
 - VeilidNode: native core startup, attachment/readiness, leases, timing, teardown.
 - DhtAdapter: typed keys, codecs, DHT operations, in-process record and publication bookkeeping.

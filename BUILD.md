@@ -1,8 +1,10 @@
 # Build and packaging
 
-## Normal JavaScript development
+## Normal development
 
-Use Node 24 or 26 (`.nvmrc`), npm ci, and npm run verify. Runtime source is native browser ES modules; no Rust or transpiler is required in a normal checkout. The package exports runtime ES modules and a Node-only static asset helper.
+Use Node 24 or 26 (`.nvmrc`), `npm ci`, and `npm run verify`. First-party library code is strict TypeScript in `src/`, compiled to ES2022 ESM JavaScript and declarations in `dist/`. The Node-only static asset helper is compiled from `tools/static-assets.mts`. Rust is not needed for a normal checkout.
+
+`npm run build` emits JavaScript and declarations; `npm run typecheck` checks both configurations without emitting. `npm pack` runs the build automatically via prepack. The published package contains ready-to-run JavaScript, declarations and the corresponding first-party TypeScript source. Consumers need neither TypeScript nor an install script. Use the documented package entry points, not private file paths. The upstream SDK is not recompiled by the TypeScript build. TypeScript consumers checking upstream declarations should include `ESNext.Disposable` alongside their DOM and ES libraries (the SDK declares `Symbol.dispose`). This does not change the emitted JavaScript target.
 
 For browser asset packaging, MIME types and bundler integration, see [Deployment](docs/deployment.md).
 
